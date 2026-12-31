@@ -11,6 +11,7 @@ import { TIERS, newInv, newMarket, rollMarket, openPC } from './pc.js';
 import { makeNight } from './night.js';
 import { buildTowTruck, attach, tickTow, detach, hazard } from './tow.js';
 import { applyMods, paintCar } from './mods.js';
+import { loadCars, tickCars, personalize } from './newcar.js';
 import { makeTrack } from './track.js';
 import { makeRace } from './race.js';
 import { buildRace } from './racecar.js';
@@ -167,10 +168,10 @@ const SCRIPT = [
 ];
 const busyNames = () => [...G.jobs.filter(Boolean), ...spots].map(j => j.p.name);
 function putCat(j) { j.cat = makeCat(); j.cat.position.set(0, j.car.spec.body === 'suv' ? .98 : .86, j.car.zc - .42); j.cat.rotation.y = Math.PI / 2; j.cat.visible = false; j.car.body.add(j.cat); }
-const carFor = p => { const id = p.name === '陳董' ? 'lux' : p.name === '阿土伯' ? 'truck' : pick(['sedan', 'hatch', 'suv']); return CARS.find(c => c.id === id); };
+const carFor = p => { const id = p.name === '陳董' ? 'lux' : p.name === '阿土伯' ? 'truck' : p.name === '小胖' ? 'sedan' : pick(['sedan', 'hatch', 'suv']); return CARS.find(c => c.id === id); };
 function makeJob(p, spec, ks, wait) {
   const car = buildCar(spec), faults = ks.map(k => k === 'tire' ? 'wheel' + Math.floor(Math.random() * 4) : k === 'brake' ? 'brake' + Math.floor(Math.random() * 2) : k === 'plug' ? 'plug' + Math.floor(Math.random() * 4) : k);
-  faults.forEach(id => car.parts[id].setBad(true)); const man = wear(makePerson(p), p.name), pmax = (240 + ks.length * 80) * (G.up.tea ? 1.5 : 1); man.g.visible = false; scene.add(car.root, man.g);
+  personalize(car, p.name); faults.forEach(id => car.parts[id].setBad(true)); const man = wear(makePerson(p), p.name), pmax = (240 + ks.length * 80) * (G.up.tea ? 1.5 : 1); man.g.visible = false; scene.add(car.root, man.g);
   const said = ks.length ? [...KINDS[ks[0]].say, ...(NEWS_SAY[ks[0]] || []), ...(NEWS_SAY[ks[0]] || [])] : [''];
   return { bay: -1, p, car, faults, ks, wait, man, state: 'drivein', line: pick(said), found: [], patience: pmax, pmax, mult: 1, damage: 0, birds: car.cargo.length, tested: false, touched: false };
 }
@@ -946,7 +947,7 @@ const HOOT = ['你會不會開車啦！', '駕照是雞腿換的喔！', '我的
 function hurt(imp, what) {
   const d = drive; if (imp < 1.4 || d.cool > 0) return; d.cool = .7; const j = d.j; j.damage = Math.min(100, j.damage + imp * 2.1); sfx.crash(); d.shake = Math.min(.09, imp * .012);
   if (imp > 3 && d.car.cargo.length && j.birds > 0) { j.birds--; const b = d.car.cargo[j.birds]; scene.attach(b); const p = b.position.clone(), a = rand(0, TAU); sfx.chicken(); tween(1.2, k => { b.position.set(p.x + Math.cos(a) * k * 5, p.y * (1 - k) + Math.sin(k * 3.1) * 2.2, p.z + Math.sin(a) * k * 5); b.rotation.y = k * 12; }); toast('有一隻雞下車了！'); } else toast(what || pick(d.hot ? ['反正不是我的……不對，等等要賣', '偷來的車也會痛'] : d.own ? ['自己的車，自己心痛', '叩！又要自己修'] : d.free ? ['還好撞的是自己的拖車', '拖車：我沒事，你呢？'] : ['這個要賠了……', '叩！烤漆在哭', '假裝沒事，繼續開']));
-  if (j.damage > 35) d.car.front.rotation.z = .035; if (j.damage > 60) d.car.front.rotation.z = -.07;
+  if (d.car.hurt) d.car.hurt(j.damage); if (j.damage > 35) d.car.front.rotation.z = .035; if (j.damage > 60) d.car.front.rotation.z = -.07;
 }
 function driveTick(dt) {
   const d = drive, c = d.car, p = c.root.position, on = mode === 'drive' && !busy;
@@ -1204,6 +1205,7 @@ async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "WDXL Lubrifont TC"', '什麼都修車行有輪子來平安順天西藥房')]), new Promise(r => setTimeout(r, 2500))]); } catch {}
   W = buildWorld(scene); traffic = makeTraffic(scene, touch ? 7 : 11);
   warmWith(renderer, scene);
+  await Promise.race([loadCars({ touch }), new Promise(r => setTimeout(r, 8000))]).catch(e => console.warn('車子模型載不到，先用簡單版', e)); // 太慢就先用方塊車開門
   H = makeHeist({ scene, W, CARS, PEOPLE, buildCar, makePerson, touch }); night = makeNight({ scene, renderer, sun, hemi, W, garageLights, touch }); tow = buildTowTruck(); parkTow(); scene.add(tow.root); W.col.push({ x0: -5.5, x1: -3.3, z0: -6.8, z1: -5.7 });
   { const g = new THREE.Group(), cloth = std(0x2f8f6b, .9), k = MAT.steel; g.position.set(-4.4, .07, -6.25); scene.add(g); mesh(new THREE.BoxGeometry(1.5, .05, .7), cloth, .2, .42, 0, g); const b = mesh(new THREE.BoxGeometry(.75, .05, .7), cloth, -.82, .58, 0, g); b.rotation.z = -.5; for (const x of [-.45, .85]) for (const z of [-.33, .33]) mesh(new THREE.BoxGeometry(.04, .42, .04), k, x, .2, z, g); mesh(new THREE.BoxGeometry(.3, .1, .5), MAT.white, -.85, .68, 0, g).rotation.z = -.5; }
   { const shirts = [0xd9483b, 0x3b78c4, 0xf6c927, 0x37b3a5, 0xe9418b, 0xf1f1ec, 0x6b57a8, 0xf0642c], names = ['豆花攤老闆', '等公車的同學', '遛狗的大姐', '外送員', '買菜的阿姨', '滑手機的大哥', '里長伯', '拍照的遊客']; W.walkers.slice(0, touch ? 6 : 8).forEach((w, i) => { const man = makePerson({ shirt: shirts[i], pants: [0x3b4a63, 0x33363c, 0x5b3f75][i % 3], hair: [0x1b1512, 0x4a2a22, 0xcccccc][i % 3], perm: i === 4 || i === 2, long: i === 7, hat: i === 3 ? 0xe9418b : 0 }); man.g.position.set(w.x, .08, w.z); man.g.rotation.y = w.yaw; scene.add(man.g); folks.push({ man, name: names[i], i: 0, lines: STREET.filter((_, k) => k % 8 === i || k % 8 === (i + 3) % 8) }); }); }
@@ -1213,7 +1215,7 @@ async function boot() {
   for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(ag, am); m.visible = false; m.renderOrder = 2; scene.add(m); arrows.push(m); }
   ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xe0281c, transparent: true, opacity: .85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
   marker = new THREE.Mesh(new THREE.ConeGeometry(.11, .24, 4), new THREE.MeshBasicMaterial({ color: 0xffd83a })); marker.geometry.rotateX(Math.PI); marker.visible = false; scene.add(marker);
-  const demo = buildCar(CARS[1]); demo.root.position.set(BAYS[0].x, .95, BAYS[0].z); demo.root.rotation.y = Math.PI; W.arms[0].position.y = 1.05; scene.add(demo.root); hud();
+  const demo = buildCar(CARS[0]); demo.root.position.set(BAYS[0].x, .95, BAYS[0].z); demo.root.rotation.y = Math.PI; W.arms[0].position.y = 1.05; scene.add(demo.root); hud();
   const b = $('#start'), f = $('#fresh'); let had; const look = () => { had = readSave(); b.textContent = had ? `繼續第 ${had.day} 天` : '開始營業'; f.hidden = !had; delete f.dataset.sure; f.textContent = '重新開始'; }; look(); b.disabled = false;
   $('#backupb').hidden = false; $('#backupb').onclick = () => openBackup({ key: KEY, read: savedText, write: t => { localStorage.setItem(KEY, t); look(); } });
   const go = d => { A.init(); sfx.coin(); lock(); fade(d ? `第 ${d.day} 天，回到車廠` : '早上八點，鐵門拉開', () => { demo.dispose(); W.arms[0].position.y = .1; if (d) { restore(d); while (G.jobs.length < 6) G.jobs.push(null); } applyShop(); live = true; if (d && d.heist && H.load(d.heist, G.day)) newSpots(); else { newSpots(); newNight(); } hud(); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); }); };
@@ -1232,7 +1234,8 @@ function draw() {
     for (const p of Object.values(c.parts)) { if (p.zone === 'engine' ? shut || d > 14 : /^(brake|pad|disc|caliper)/.test(p.id) && d > 9) hide(p.group); else if (d > 6 && p.bolts) for (const b of p.bolts) hide(b.mesh); }
   }
   if (drive && viewer.i > 1) for (const t of traffic) if (Math.hypot(t.g.position.x - cam.position.x, t.g.position.z - cam.position.z) < 3.8) hide(t.g);
+  tickCars(cam, drive && drive.car, T);
   if ((mode === 'walk' || mode === 'dialog') && !hiding) for (const g of hero.hidden) hide(g);
   renderer.render(scene, cam); for (const o of lodOff) o.visible = true; lodOff.length = 0;
 }
-window.garage = { solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, guide: () => guide, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
+window.garage = { solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, guide: () => guide, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };

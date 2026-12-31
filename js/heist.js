@@ -132,7 +132,7 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
   const paintMat = c => paints[c] ||= std(c, .25, .15, { side: THREE.DoubleSide });
   function template(body, mask) {
     const key = body + ':' + mask; if (tpl[key]) return tpl[key];
-    const src = cars.find(c => c.body === body) || cars[0], car = buildCar({ ...src, color: 0xff00ff, cage: false });
+    const src = cars.find(c => c.body === body) || cars[0], car = buildCar({ ...src, color: 0xff00ff, cage: false }); if (car.setFar) car.setFar(true);
     const skip = new Set(), drop = o => o.traverse(m => skip.add(m));
     for (const p of Object.values(car.parts)) {
       const w = p.kind === 'tire' ? +p.id.slice(5) : p.kind === 'brake' ? +p.id.slice(5) : -1;
@@ -142,11 +142,11 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     car.root.updateMatrixWorld(true);
     const A = new Batch(), B = new Batch();
     car.root.traverseVisible(o => {
-      if (!o.isMesh || skip.has(o)) return; const m = o.material;
+      if (!o.isMesh || skip.has(o) || o.layers.mask !== 1) return; const m = o.material;
       if (m === MAT.seat || m === MAT.cream) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < .05) return;
       if (m.color.getHex() === 0xff00ff) A.add(o.geometry, 0xffffff, o.matrixWorld);
-      else B.add(o.geometry, m === MAT.glass ? new THREE.Color(0x2b3a45) : m.map ? new THREE.Color(0xeeeeea) : m.color, o.matrixWorld);
+      else B.add(o.geometry, m === MAT.glass ? new THREE.Color(0x2b3a45) : m.vertexColors ? null : m.map ? new THREE.Color(0xeeeeea) : m.color, o.matrixWorld);
     });
     const geo = b => { const m = b.build(proxyMat), g = m.geometry; g.computeBoundingSphere(); return g; };
     tpl[key] = { paint: geo(A), rest: geo(B) }; freeCar(car); return tpl[key];

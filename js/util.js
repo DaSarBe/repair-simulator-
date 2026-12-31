@@ -48,11 +48,11 @@ export class Batch {
   add(geo, color, m) {
     const g = geo.index ? geo.toNonIndexed() : geo, M = new THREE.Matrix4().multiplyMatrices(this.base, m),
       N = new THREE.Matrix3().getNormalMatrix(M), v = new THREE.Vector3(), c = new THREE.Color(color),
-      P = g.attributes.position, Q = g.attributes.normal;
+      P = g.attributes.position, Q = g.attributes.normal, K = color === null && g.attributes.color; // 沒給顏色就用模型自己的頂點顏色
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(M); this.p.push(v.x, v.y, v.z);
       v.fromBufferAttribute(Q, i).applyMatrix3(N).normalize(); this.n.push(v.x, v.y, v.z);
-      this.c.push(c.r, c.g, c.b);
+      if (K) c.fromBufferAttribute(K, i); this.c.push(c.r, c.g, c.b);
     }
   }
   geo(k, f) { return this.cache[k] ||= f(); }

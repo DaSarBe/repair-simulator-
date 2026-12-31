@@ -4,7 +4,7 @@ import { rbox, mesh, beam, quad, std, canvasTex, fitText, TAU, FONT } from './ut
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const BODY = {
-  sedan: { hood: 1.15, hoodF: .74, hoodY: .9, belt: .93, roof: 1.44, r: .31, rf: .6, rr: 1.2, br: .6, tail: .93 },
+  sedan: { hood: 1.15, hoodF: .74, hoodY: .9, belt: .93, roof: 1.44, r: .31, rf: .6, rr: 1.2, br: .6, tail: .93, rad: .235 }, // rad：水箱離車頭多遠，太前面會被車頭擋住鎖不到
   lux:   { hood: 1.3, hoodF: .78, hoodY: .94, belt: .96, roof: 1.46, r: .34, rf: .62, rr: 1.3, br: .65, tail: .95 },
   hatch: { hood: .98, hoodF: .76, hoodY: .92, belt: .95, roof: 1.5, r: .29, rf: .5, rr: .4, br: .1, tail: .93 },
   suv:   { hood: 1.12, hoodF: .92, hoodY: 1.04, belt: 1.07, roof: 1.68, r: .37, rf: .48, rr: .32, br: .08, tail: 1.05 },
@@ -24,6 +24,9 @@ function tireGeo(r, w) {
   const h = w / 2, p = [[r * .66, -h * .8], [r * .74, -h], [r * .93, -h * .96], [r, -h * .66], [r, h * .66], [r * .93, h * .96], [r * .74, h], [r * .66, h * .8]].map(a => new THREE.Vector2(...a));
   const g = new THREE.LatheGeometry(p, 28); g.rotateZ(-Math.PI / 2); return g;
 }
+
+let dress = null; // 半寫實外觀（newcar.js）載好之後才有
+export const onCar = f => { dress = f; };
 
 export function buildCar(spec) {
   const B = BODY[spec.body], { L, W } = spec, zf = -L / 2, zr = L / 2, zc = zf + B.hood, hw = W / 2, yb = .24;
@@ -142,7 +145,7 @@ export function buildCar(spec) {
   const liner = add(new THREE.BoxGeometry(W - .3, .01, hl - .15), M.dark, 0, -drop / 2 - .022, -hl / 2, hood); liner.rotation.x = -ha;
 
   // ===== 可拆零件 =====
-  const parts = {}, bolts = [];
+  const parts = {}, bolts = [], bits = { wheel: [], plugs: [] };
   const bolt = (part, parent, p, axis, size = .017) => {
     const m = mesh(new THREE.CylinderGeometry(size, size, .022, 6), std(0xd3d9dd, .3, .8)); m.castShadow = false;
     add(new THREE.CylinderGeometry(size * 1.35, size * 1.35, .006, 14), M.steel, 0, -.01, 0, m).castShadow = false;
@@ -174,7 +177,7 @@ export function buildCar(spec) {
     const tire = mesh(tireGeo(R, .19), M.rubber), rim = new THREE.Group();
     const ring = mesh(new THREE.TorusGeometry(R * .65, .018, 8, 28), M.alu, k * .075, 0, 0, rim); ring.rotation.y = Math.PI / 2;
     const barrel = mesh(new THREE.CylinderGeometry(R * .66, R * .66, .16, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0x7d858c, roughness: .5, metalness: .5, side: THREE.DoubleSide }), 0, 0, 0, rim); barrel.rotation.z = Math.PI / 2;
-    for (let a = 0; a < 5; a++) { const t = a / 5 * TAU + TAU / 10, b = mesh(rbox(.03, R * .62, spec.body === 'lux' ? .035 : .055, .01), M.alu, k * .062, Math.cos(t) * R * .34, Math.sin(t) * R * .34, rim); b.rotation.x = t; }
+    const rest = []; for (let a = 0; a < 5; a++) { const t = a / 5 * TAU + TAU / 10, b = mesh(rbox(.03, R * .62, spec.body === 'lux' ? .035 : .055, .01), M.alu, k * .062, Math.cos(t) * R * .34, Math.sin(t) * R * .34, rim); b.rotation.x = t; rest.push(b); }
     const disc = mesh(new THREE.CylinderGeometry(.108, .108, .03, 24), M.alu, k * .06, 0, 0, rim); disc.rotation.z = Math.PI / 2;
     const cap = mesh(new THREE.CylinderGeometry(.03, .034, .03, 16), M.dark, k * .08, 0, 0, rim); cap.rotation.z = -k * Math.PI / 2;
     const nail = mesh(new THREE.CylinderGeometry(.012, .012, .05, 6), M.chrome, k * .04, 0, R, rim); nail.rotation.x = Math.PI / 2;
@@ -185,6 +188,7 @@ export function buildCar(spec) {
     const c1 = mesh(rbox(.09, .1, .2, .02), std(0x9b2f26, .6), 0, 0, 0), pad = mesh(new THREE.BoxGeometry(.035, .05, .14), M.dark, 0, -.055, 0), ear = mesh(rbox(.03, .045, .28, .01), M.alu, k * .03, .01, 0);
     const cg = G(c1, pad, ear); cg.position.set(-k * .02, R * .47, 0);
     const cb = c1.material, br = part('brake' + i, 'brake', label + '煞車', cg, steer, 'wheel' + i, ['wheel' + i], b => { cb.color.set(b ? 0x7b4426 : 0xb52a22); cb.roughness = b ? 1 : .5; pad.scale.y = b ? .25 : 1; });
+    bits.wheel.push({ tire, ring, barrel, rest: [...rest, disc, cap], rotor, hub, cal: c1, pad, ear });
     for (const q of [-1, 1]) bolt(br, steer, cg.position.clone().add(V(k * .05, .01, q * .118)), V(k, 0, 0), .014);
     wheels.push({ steer, spin, side: k, r: R, z, front: i < 2 });
   });
@@ -197,23 +201,26 @@ export function buildCar(spec) {
   const jug = add(rbox(.15, .2, .14, .03), new THREE.MeshStandardMaterial({ color: 0xdfeef2, transparent: true, opacity: .75, roughness: .4 }), -hw + .42, ey - .06, zf + .32); add(new THREE.CylinderGeometry(.03, .03, .03, 12), std(0x2f6fd0), 0, .11, 0, jug);
   // 水箱
   const core = mesh(rbox(.72, .34, .05, .01), M.dark, 0, -.2, 0), tank = mesh(rbox(.78, .07, .1, .02), M.black), rc = mesh(new THREE.CylinderGeometry(.033, .033, .03, 14), M.steel, -.18, .05, 0), leak = mesh(rbox(.2, .012, .11, .004), M.green, .05, .034, 0);
-  const rg = G(core, tank, rc, leak); rg.position.set(0, B.hoodF - .12, zf + .17);
+  const rg = G(core, tank, rc, leak); const rz = zf + (B.rad || .17); rg.position.set(0, B.hoodF - .12, rz);
   const rad = part('radiator', 'radiator', '水箱', rg, body, 'engine', ['hose'], b => { leak.visible = b; });
+  Object.assign(bits, { core, tank, cap: rc });
   for (const q of [-1, 1]) bolt(rad, body, rg.position.clone().add(V(q * .34, .045, 0)), UP);
   // 水管
-  const h0 = V(.16, B.hoodF - .1, zf + .22), h1 = V(.16, ey + .06, ez - .2), hv = h1.clone().sub(h0);
+  const h0 = V(.16, B.hoodF - .1, rz + .05), h1 = V(.16, ey + .06, ez - .2), hv = h1.clone().sub(h0);
   const hoseMat = std(0x26282b, .8), tube = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0, 0), V(.05, .05, hv.z * .35), V(.05, .05, hv.z * .7), hv]), 16, .028, 10), hoseMat);
   const tape = mesh(new THREE.CylinderGeometry(.036, .036, .07, 10), std(0xf3c81e, .6), .052, .052, hv.z * .5); tape.rotation.x = Math.PI / 2;
   const hg = G(tube, tape); hg.position.copy(h0);
   const hose = part('hose', 'hose', '水管', hg, body, 'engine', [], b => { tape.visible = b; });
+  Object.assign(bits, { tube, hoseZ: hv.z });
   bolt(hose, body, h0.clone().add(V(0, .035, .01)), UP, .014); bolt(hose, body, h1.clone().add(V(0, .035, -.01)), UP, .014);
   // 點火線圈蓋＋火星塞
   const cg = G(mesh(rbox(.44, .045, .11, .015), std(0xc9372c, .45))); cg.position.set(0, ey + .185, ez);
   const coil = part('coil', null, '點火線圈蓋', cg, body, 'engine', []);
+  bits.coil = cg.children[0];
   for (const q of [-1, 1]) bolt(coil, body, cg.position.clone().add(V(q * .19, .033, 0)), UP);
   for (let i = 0; i < 4; i++) {
     const tipM = std(0xc9ccd0, .4, .6), g = G(mesh(new THREE.CylinderGeometry(.016, .016, .06, 12), M.white, 0, .02, 0), mesh(new THREE.CylinderGeometry(.022, .022, .025, 6), M.steel, 0, -.015, 0), mesh(new THREE.CylinderGeometry(.012, .012, .06, 10), tipM, 0, -.055, 0));
-    g.position.set(-.165 + i * .11, ey + .105, ez);
+    g.position.set(-.165 + i * .11, ey + .105, ez); bits.plugs.push([...g.children]);
     const pl = part('plug' + i, 'plug', '火星塞 ' + (i + 1), g, body, 'engine', ['coil'], b => { tipM.color.set(b ? 0x0c0b0a : 0xc9ccd0); tipM.metalness = b ? 0 : .6; });
     bolt(pl, body, g.position.clone().add(V(0, .056, 0)), UP, .015);
   }
@@ -221,11 +228,13 @@ export function buildCar(spec) {
   const bc = mesh(rbox(.2, .19, .27, .02), std(0x23262b, .6)), bl = mesh(rbox(.205, .07, .2, .01), std(0xf2c521, .5), 0, 0, 0), rot = mesh(rbox(.05, .03, .06, .01), M.green, .05, .1, -.08);
   const bg = G(bc, bl, rot); bg.position.set(hw - .44, ey, zc - .22);
   const bat = part('battery', 'battery', '電瓶', bg, body, 'engine', [], b => { bc.scale.set(b ? 1.16 : 1, 1, b ? 1.1 : 1); bl.scale.x = b ? 1.16 : 1; rot.visible = b; });
+  bits.bat = bc;
   for (const q of [-1, 1]) bolt(bat, body, bg.position.clone().add(V(.04, .11, q * .09)), UP);
   // 空濾
   const leaf = G(...[0, 1, 2].map(i => { const m = mesh(new THREE.ConeGeometry(.02, .06, 4), M.green, -.04 + i * .04, .05, -.05 + i * .04); m.rotation.z = i; return m; }));
   const ag = G(mesh(rbox(.22, .1, .3, .03), std(0x3a3f45, .8)), mesh(rbox(.16, .02, .22, .008), M.wood, 0, .05, 0), leaf); ag.position.set(-hw + .45, ey + .04, zc - .24);
   const air = part('air', 'air', '空氣濾芯', ag, body, 'engine', [], b => { leaf.visible = b; });
+  [bits.box, bits.wood, bits.leaf] = ag.children;
   for (const q of [-1, 1]) bolt(air, body, ag.position.clone().add(V(q * .09, .062, q * .125)), UP);
 
   // 發財車載雞
@@ -243,7 +252,7 @@ export function buildCar(spec) {
   const flange = mesh(rbox(.25, .066, .012, .006), M.dark, 0, .1, .067), strap = mesh(new THREE.BoxGeometry(.04, .09, .012), M.dark, 0, .04, .063);
   flange.userData.base = strap.userData.base = true;
   const eg = G(flange, strap, tube0, tipM); eg.position.set(px, .22, zr);
-  const exh = part('pipe', null, '排氣管', eg, body, 'tail', []); exh.slot = 'pipe';
+  const exh = part('pipe', null, '排氣管', eg, body, 'tail', []); exh.slot = 'pipe'; bits.pipe = tube0; bits.pipeTip = tipM;
   for (const q of [-1, 1]) bolt(exh, body, V(px + q * .09, .32, zr + .082), V(0, 0, 1));
   // 尾翼（選配，原廠沒裝）：房車在後車廂蓋、掀背休旅在車頂後緣、發財車在後擋板。螺絲在最後面，任何款式都蓋不到
   const trunk = !truck && B.br > .3, deckY = truck ? B.tail : trunk ? B.tail + .015 : B.roof + .012, wingZ = truck ? zr - .1 : trunk ? zr - .17 : roofR - .1;
@@ -264,16 +273,18 @@ export function buildCar(spec) {
   zone('hood', W + .1, .7, B.hood * .62, 0, .7, zf + B.hood * .25);
   for (const k of [-1, 1]) zone('door', .2, B.roof - .4, .9, k * (hw + .04), B.roof / 2 + .2, zc + .62);
 
-  return {
-    spec, root, body, hood, front, rear, wheelSpin, charm, parts, bolts, wheels, eye, cargo, zones, brakeMat, L, W, R, wheelbase: axR - axF, zf, zc,
+  const car = {
+    spec, bits, root, body, hood, front, rear, wheelSpin, charm, parts, bolts, wheels, eye, cargo, zones, brakeMat, L, W, R, wheelbase: axR - axF, zf, zc,
     hoodOpen: 0, lift: 0, paint: [paint, paint2], rims,
     view(z) {
-      if (z === 'engine') return { p: V(0, B.hoodY + .78 + Math.max(0, B.hood - 1) * .3, zf - .3), t: V(0, B.hoodF - .2, zc - .5 - Math.max(0, B.hood - 1) * .75), fov: 50 };
+      if (z === 'engine') return { p: V(0, B.hoodY + .78 + Math.max(0, B.hood - 1) * .3, zf - (B.rad ? .16 : .3)), t: V(0, B.hoodF - .2, zc - .5 - Math.max(0, B.hood - 1) * .75), fov: 50 };
       if (z === 'tail') return { p: V(.15, Math.max(deckY + .85, 1.8), zr + 2.3), t: V(0, (deckY + .5) / 2, zr - .35), fov: 46 };
       const w = wheels[+z.slice(5)]; return { p: V(w.side * (hw + .98), R + .16, w.z + .12), t: V(w.side * hw, R + .02, w.z), fov: 46 };
     },
     dispose() { root.removeFromParent(); root.traverse(o => o.geometry && o.geometry.dispose()); },
   };
+  if (dress && !spec.plain) dress(car);
+  return car;
 }
 
 export function makeChicken() {

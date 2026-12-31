@@ -20,7 +20,7 @@ const center = m => { m.geometry.computeBoundingBox(); const c = m.geometry.boun
 
 export function buildRace({ base = 'sedan', color, no = 1, team = '什麼都車隊', accent = 0xffd83a, driver = true, simple = false } = {}) {
   const def = CARS.find(c => c.id === base) || CARS[0];
-  const car = buildCar({ ...def, color: color ?? def.color, plate: 'R-' + no, cage: false });
+  const car = buildCar({ ...def, color: color ?? def.color, plate: 'R-' + no, cage: false, plain: true });
   const { root, body, W, L, zf, zc } = car, hw = W / 2, zr = L / 2, truck = def.body === 'truck';
   root.updateMatrixWorld(true);
   const paintC = car.paint[0].color.clone(), bright = paintC.getHSL({}).l > .6;

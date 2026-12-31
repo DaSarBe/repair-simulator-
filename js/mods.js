@@ -178,7 +178,7 @@ export function applyMods(car, mods = {}) {
 }
 
 // 烤漆換色：可以每一格呼叫做漸變（hex 也可傳 THREE.Color）
-export function paintCar(car, hex) { car.paint.forEach(m => m.color.set(hex)); }
+export function paintCar(car, hex) { car.paint.forEach(m => m.color.set(hex)); if (car.bay) car.bay.color.set(hex).multiplyScalar(.8); }
 
 // 單獨展示用（電腦商店、手上拿著）：原點在零件安裝處；烤漆沒有模型，回傳 null
 export function modGroup(slot, id) {
