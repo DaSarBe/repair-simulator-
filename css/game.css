@@ -28,9 +28,6 @@ kbd{font:800 13px/1 inherit;font-family:inherit;border:2px solid currentColor;bo
 .bar{height:7px;background:#dfe4e8;border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--blue)}.bar.low i{background:var(--red)}
 .drive .slip p,.focus .slip p.q{display:none}
 #tools{position:fixed;right:calc(12px + var(--r));top:calc(12px + var(--t));display:flex;gap:6px}#tools button{background:#0c3568cc;font-size:14px;padding:6px 12px}
-#goal{position:fixed;top:calc(12px + var(--t));left:50%;transform:translateX(-50%);max-width:min(440px,calc(100vw - 620px));background:var(--yel);color:#3b1a00;font-weight:800;padding:8px 16px;border-radius:6px;text-align:center;pointer-events:none}
-#goal:empty{display:none}
-@media(max-width:1000px){#goal{top:auto;bottom:calc(150px + var(--b));max-width:88vw;font-size:15px}.focus #goal,.dialog #goal{display:none}}
 #nav{position:fixed;right:calc(12px + var(--r));top:calc(66px + var(--t));width:clamp(110px,22vw,170px);display:none;text-align:center}.drive #nav{display:block}
 #map{width:100%;display:block;border-radius:50%;border:4px solid #fff;background:#8fb96a}
 #navtext{background:#fff;border-radius:4px;font-weight:800;font-size:14px;margin-top:-8px;position:relative;padding:3px 6px}
@@ -62,7 +59,7 @@ kbd{font:800 13px/1 inherit;font-family:inherit;border:2px solid currentColor;bo
 .touch.walk #stick,.touch.chase #stick,.touch.drive #stick{display:block;position:fixed;left:calc(24px + var(--l));bottom:calc(28px + var(--b));width:120px;height:120px;border-radius:50%;background:#fff5;border:3px solid #fff9;pointer-events:none}
 #stick i{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:#fff}
 .touch.drive #pedals{display:flex;gap:10px;position:fixed;right:calc(16px + var(--r));bottom:calc(24px + var(--b))}#pedals button{width:78px;height:110px;padding:6px;background:#2a2d31dd}#pedals #gas{background:#0b7a4bdd}
-.touch.drive #dash{bottom:auto;top:calc(116px + var(--t));right:auto;left:calc(12px + var(--l));padding:4px 12px;text-align:left}.touch #dash b{font-size:32px}.touch.drive #goal{display:none}.touch #acts{bottom:calc(158px + var(--b))}.touch kbd{display:none}.touch #goal{bottom:calc(222px + var(--b));top:auto}.touch.drive #toast{top:34%}.touch #keys{display:none}
+.touch.drive #dash{bottom:auto;top:calc(116px + var(--t));right:auto;left:calc(12px + var(--l));padding:4px 12px;text-align:left}.touch #dash b{font-size:32px}.touch #acts{bottom:calc(158px + var(--b))}.touch kbd{display:none}.touch.drive #toast{top:34%}.touch #keys{display:none}
 .dialog #focus,.dialog #stick,.dialog #pedals{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
@@ -92,3 +89,20 @@ kbd{font:800 13px/1 inherit;font-family:inherit;border:2px solid currentColor;bo
 
 body{-webkit-touch-callout:none;overscroll-behavior:none}#acts{pointer-events:none}#acts button{pointer-events:auto}#acts button,#pedals button,#turn,#orders button,.race-btns button{touch-action:none}.touch #dash{pointer-events:none}
 @media(max-height:500px){.touch.drive #eye,.touch.gp #eye{right:calc(200px + var(--r));bottom:calc(28px + var(--b))}.touch.gp:not(.boss) #orders{right:calc(200px + var(--r));bottom:calc(84px + var(--b))}}
+
+/* 任務條：深色字條，不做成按鈕的樣子；要帶路就按裡面那顆真的按鈕 */
+#hud{width:min(400px,calc(100vw - 24px))}.touch #hud{width:min(400px,calc(100vw - 24px))}#cash{max-width:calc(100vw - 194px)}#slips{width:min(250px,60vw);display:grid;gap:6px}
+#goal{background:#10151ceb;color:#fff;border-left:7px solid var(--yel);padding:9px 12px 10px;pointer-events:none}#goal[hidden],#aim[hidden],#mark[hidden],#goal [hidden]{display:none!important}
+#goal p{margin:0}#goalstep{font-size:13px;font-weight:800;color:var(--yel)}#goaltext{font-size:18px;font-weight:800;line-height:1.35}
+#goalway{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:800}#goalarrow{width:20px;height:22px;background:var(--yel);clip-path:polygon(50% 0,100% 62%,66% 62%,66% 100%,34% 100%,34% 62%,0 62%);flex:none}
+#go{pointer-events:auto;margin-left:auto;min-height:44px;padding:8px 14px;font-size:15px;touch-action:none}
+#aim{background:#ffffffe6;color:var(--ink);padding:5px 10px 7px;font-size:14px;font-weight:800;width:max-content;max-width:100%}#aim p{margin:0}#aim i{display:block;height:6px;background:#cfd7df;margin-top:3px}#aim i[hidden]{display:none}#aim b{display:block;height:100%;background:#0b7a4b;width:0}
+.drive #goal,.out #goal,.out #aim{max-width:calc(100vw - 24px - clamp(122px,24vw,182px))}.touch.drive #goal,.gp #mark{display:none}.focus #aim,.dialog #aim,.drive #aim{display:none}
+#mark{position:fixed;left:0;top:0;width:0;height:0;z-index:2;pointer-events:none;--rot:180deg}#mark i{position:absolute;left:-15px;top:-30px;width:30px;height:28px;background:var(--yel);clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);transform:rotate(var(--rot));filter:drop-shadow(0 0 2px #000)}
+#mark span{position:absolute;left:0;top:-58px;transform:translateX(-50%);white-space:nowrap;font-weight:800;font-size:15px;line-height:1.3;color:#fff;background:#10151cd9;padding:2px 8px}#mark.edge i{width:40px;height:38px;left:-20px;top:-20px}#mark.edge span{top:22px}
+.third #cross{display:none}.dialog #mark,.focus #mark,.title #mark{display:none}
+#say button small{display:block;font-size:14px;font-weight:500;margin-top:3px;line-height:1.35}#say.deal>div{display:grid}#say.deal button{text-align:left;padding:10px 14px}#say button{font-size:17px}
+.walk #eye{display:block;position:fixed;right:calc(16px + var(--r));bottom:calc(28px + var(--b));min-height:44px;padding:6px 12px;background:#1556a6dd;color:#fff;border:2px solid #fff;touch-action:none;z-index:3;font-size:14px}
+.focus #toast{top:24%}.sheet #again{margin-left:6px}
+@media(max-width:560px){.touch .slip p.q{display:none}#slips .slip:nth-child(n+3){display:none}#say p{font-size:18px;min-height:2.6em}#say h2{font-size:24px}#say{padding:26px 16px 14px}}
+@media(max-height:500px){#goaltext{font-size:16px}#goal{padding:6px 10px}.touch #hud{width:min(330px,46vw)}#slips .slip:nth-child(n+2),.touch .slip p{display:none}.touch #acts{bottom:calc(24px + var(--b))}#say p{min-height:0;margin-bottom:8px}#say{padding:22px 16px 10px;max-height:calc(100vh - 34px)}#say.deal>div{grid-template-columns:repeat(3,1fr)}}

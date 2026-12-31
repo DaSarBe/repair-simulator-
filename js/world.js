@@ -187,19 +187,19 @@ export function buildWorld(scene) {
   G.box(4.6, 1.7, .06, 3.6, 2.3, -6.92, 0xc99a5b);
   for (let i = 0; i < 9; i++) { const x = 1.7 + i * .46, h = .35 + (i * 7 % 5) * .11; G.box(.05, h, .04, x, 2.7 - h / 2, -6.86, 0xc8d0d5); G.box(.13, .1, .05, x, 2.72, -6.86, 0xc8d0d5); if (i % 3 === 1) G.box(.07, .2, .06, x, 2.68 - h, -6.86, 0xd8392c); G.box(.14, .3, .05, x, 1.78, -6.86, [0xd8392c, 0xf2c230, 0x2c67b8][i % 3]); }
   // 工作桌、紅色工具車
-  G.box(4.8, .1, .9, 3.6, .95, -6.45, 0xa9773f); for (const s of [-2.25, 2.25]) G.box(.1, .9, .8, 3.6 + s, .45, -6.45, 0x4a4f55); G.box(4.4, .06, .7, 3.6, .3, -6.45, 0x4a4f55); box(1.1, 6.1, -7, -5.95);
+  G.box(4.8, .1, .9, 3.6, .95, -6.45, 0xa9773f); for (const s of [-2.25, 2.25]) G.box(.1, .9, .8, 3.6 + s, .45, -6.45, 0x4a4f55); G.box(4.4, .06, .7, 3.6, .3, -6.45, 0x4a4f55); box(1.1, 6.1, -7, -5.95).h = 1.3;
   for (let i = 0; i < 5; i++) G.cyl(.09, .3, 2 + i * .26, 1.15, -6.6, [0xf2c230, 0x2c67b8, 0x3a9a78, 0xd8392c, 0xe8e8e2][i], 10); G.box(.5, .22, .3, 5.2, 1.11, -6.4, 0xd8392c); G.box(.3, .12, .2, 4.4, 1.06, -6.35, 0x3b4046);
-  G.box(1, 1, .55, .1, .6, -6.5, 0xd8392c); for (let i = 0; i < 4; i++) { G.box(.9, .02, .02, .1, .32 + i * .22, -6.21, 0x7c1c14); G.box(.4, .03, .03, .1, .4 + i * .22, -6.2, 0xe8edf0); } box(-.45, .65, -6.8, -6.15);
+  G.box(1, 1, .55, .1, .6, -6.5, 0xd8392c); for (let i = 0; i < 4; i++) { G.box(.9, .02, .02, .1, .32 + i * .22, -6.21, 0x7c1c14); G.box(.4, .03, .03, .1, .4 + i * .22, -6.2, 0xe8edf0); } box(-.45, .65, -6.8, -6.15).h = 1.1;
   // 輪胎堆
-  for (const [x, z, n] of [[8.2, -6, 5], [8.2, -5.2, 4], [7.5, -6.2, 3]]) { for (let i = 0; i < n; i++) { G.cyl(.36, .2, x, .18 + i * .22, z, 0x232527, 16); G.cyl(.2, .21, x, .18 + i * .22, z, 0x111214, 12); } } box(7.1, 9, -6.8, -4.8);
+  for (const [x, z, n] of [[8.2, -6, 5], [8.2, -5.2, 4], [7.5, -6.2, 3]]) { for (let i = 0; i < n; i++) { G.cyl(.36, .2, x, .18 + i * .22, z, 0x232527, 16); G.cyl(.2, .21, x, .18 + i * .22, z, 0x111214, 12); } } box(7.1, 9, -6.8, -4.8).h = 1.3;
   // 櫃台（型錄）
   G.box(1.9, .08, .85, -7.4, .95, -6.2, 0x8a5a34); G.box(1.8, .9, .1, -7.4, .47, -5.85, 0xe9dfc7); G.box(.55, .4, .05, -7.6, 1.28, -6.35, 0x23262b); G.box(.06, .2, .06, -7.6, 1.05, -6.38, 0x23262b); G.box(.5, .02, .18, -7.55, 1, -6.08, 0xe8e8e2);
-  G.box(.34, .28, .3, -6.75, 1.13, -6.2, 0xf6c927); box(-8.9, -6.4, -7, -5.75);
+  G.box(.34, .28, .3, -6.75, 1.13, -6.2, 0xf6c927); box(-8.9, -6.4, -7, -5.75).h = 1.4;
   // 泡茶區：靠門口左側
-  const tx = -7.4, tz = 3.6; G.box(1.3, .1, .8, tx, .62, tz, 0x7a4a2a); for (const a of [-.5, .5]) G.box(.1, .55, .6, tx + a, .33, tz, 0x5b3520); G.box(.5, .04, .34, tx, .69, tz, 0x3b2618); G.ball(.1, tx, .8, tz, 0x9a4a2c); for (let i = 0; i < 4; i++) G.cyl(.035, .05, tx - .4 + i * .13, .7, tz + .24, 0xffffff, 8); box(tx - .7, tx + .7, tz - .45, tz + .45);
+  const tx = -7.4, tz = 3.6; G.box(1.3, .1, .8, tx, .62, tz, 0x7a4a2a); for (const a of [-.5, .5]) G.box(.1, .55, .6, tx + a, .33, tz, 0x5b3520); G.box(.5, .04, .34, tx, .69, tz, 0x3b2618); G.ball(.1, tx, .8, tz, 0x9a4a2c); for (let i = 0; i < 4; i++) G.cyl(.035, .05, tx - .4 + i * .13, .7, tz + .24, 0xffffff, 8); box(tx - .7, tx + .7, tz - .45, tz + .45).h = .9;
   for (const [a, b, c] of [[-1.1, .1, 0xd8392c], [1.15, -.1, 0x2c67b8], [.1, 1, 0xd8392c]]) { G.box(.36, .05, .36, tx + a, .47, tz + b, c); for (const p of [-1, 1]) for (const q of [-1, 1]) G.box(.05, .45, .05, tx + a + p * .14, .25, tz + b + q * .14, c); }
   // 雜物
-  for (const [x, z, c] of [[8.4, 4.4, 0x2c67b8], [8.4, 3.7, 0x3a9a78]]) { G.cyl(.3, .9, x, .5, z, c, 14); G.cyl(.31, .04, x, .65, z, 0xe8e8e2, 14); } box(8, 8.8, 3.3, 4.8);
+  for (const [x, z, c] of [[8.4, 4.4, 0x2c67b8], [8.4, 3.7, 0x3a9a78]]) { G.cyl(.3, .9, x, .5, z, c, 14); G.cyl(.31, .04, x, .65, z, 0xe8e8e2, 14); } box(8, 8.8, 3.3, 4.8).h = 1;
   for (let i = 0; i < 8; i++) G.box(.5 + R(), .003, .4 + R() * .7, R() * 14 - 7, .073, R() * 9 - 4, 0x7e817f, 0, R() * 3);
   // 升降柱
   const arms = BAYS.map((b, i) => {
@@ -211,8 +211,10 @@ export function buildWorld(scene) {
   });
   // 二號車位封條
   const tape = new THREE.Group(); scene.add(tape);
-  const tt = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#f6c927'; g.fillRect(0, 0, w, h); g.fillStyle = '#b51c17'; g.font = `44px ${FONT}`; g.textBaseline = 'middle'; for (let i = 0; i < 3; i++) g.fillText('存錢中 請勿停車', 20 + i * 350, 34); });
-  for (const z of [2.2, -3.6]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .18), new THREE.MeshLambertMaterial({ map: tt, side: THREE.DoubleSide })); m.position.set(BAYS[1].x, 1, z); tape.add(m); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.04, .12, 1.1, 8), MAT.trim, BAYS[1].x + s * 1.7, .6, z, tape); }
+  // 封條兩面各貼一張，從店裡看字才不會左右相反；內容跟著存款更新
+  const tt = canvasTex(1024, 64, () => {}), tmat = new THREE.MeshLambertMaterial({ map: tt });
+  const setTape = text => { const g = tt.image.getContext('2d'); g.fillStyle = '#f6c927'; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#b51c17'; g.textBaseline = 'middle'; g.textAlign = 'center'; for (const x of [256, 768]) fitText(g, text, x, 35, 490, 46); tt.needsUpdate = true; }; setTape('存錢中　請勿停車');
+  for (const z of [2.2, -3.6]) { for (const q of [0, Math.PI]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .21), tmat); m.position.set(BAYS[1].x, 1, z); m.rotation.y = q; tape.add(m); } for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.04, .12, 1.1, 8), MAT.trim, BAYS[1].x + s * 1.7, .6, z, tape); }
 
   const vm = new THREE.MeshLambertMaterial({ vertexColors: true });
   const signs = S.build(), signMat = signs.material;
@@ -262,7 +264,7 @@ export function buildWorld(scene) {
     walker(27, 151.7, 0, 1), walker(73.7, 60, 1, 0), walker(-73.7, 116, -1, 0),
   ];
   const meshes = { B: townMesh, G: garageMesh, S: signs, NB: windows };
-  return { col, hideables, shell, meshes, arms, tape, blades, sky, hills, clouds, catBox, lamps, lampMat, windowMat, signMat, parkSpots, walkers };
+  return { setTape, col, hideables, shell, meshes, arms, tape, blades, sky, hills, clouds, catBox, lamps, lampMat, windowMat, signMat, parkSpots, walkers };
 }
 
 // ---- 人物、貓、路上車流 ----
