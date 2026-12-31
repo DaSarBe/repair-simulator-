@@ -4,6 +4,7 @@ import { clamp, lerp, pick, rand, tween, tickTweens, mesh, std, FONT, TAU } from
 import { CARS, KINDS, PEOPLE, PLACES, GOOD, LATE, SLOW, DENT, LOOSE, UPGRADES, SHOP, MODS, modOf } from './data.js';
 import { buildCar, MAT } from './car.js';
 import { loadPerson, wear, warmWith } from './people.js';
+import { openBackup } from './backup.js';
 import { buildWorld, makePerson, makeCat, makeTraffic, tickTraffic, BAYS, DEST, NODES, LINKS, RX, RZ, RW } from './world.js';
 import * as A from './audio.js';
 import { TIERS, newInv, newMarket, rollMarket, openPC } from './pc.js';
@@ -89,6 +90,7 @@ function writeSave() {
   const jobs = G.jobs.map(j => j && ['repair', 'ask', 'drivein'].includes(j.state) && !j.gone ? { ask: j.state !== 'repair', askP: j.askP, tested: j.tested, touched: j.touched, sour: j.sour, byCrew: j.byCrew, swap: Object.fromEntries(swapped(j).map(p => [p.id, p.swap])), who: j.p.name, car: j.car.spec.id, faults: j.faults, ks: j.ks, bad: Object.values(j.car.parts).filter(p => p.bad).map(p => p.id), tiers: Object.fromEntries(Object.values(j.car.parts).filter(p => p.tier).map(p => [p.id, p.tier])), loose: j.car.bolts.map((b, i) => b.state === 'out' ? [i, 0] : b.tight < .99 ? [i, b.tight] : 0).filter(Boolean), wait: j.wait, line: j.line, found: j.found, patience: j.patience, pmax: j.pmax, mult: j.mult, catIn: !!(j.cat && !j.cat.gone), mod: j.mod, victim: j.victim, color: j.car.spec.color, carMods: j.car.mods, stolen: Object.values(j.car.parts).filter(p => p.stolen).map(p => p.id) } : null);
   try { localStorage.setItem(KEY, JSON.stringify({ v: 2, tut, seen, money, up, served, starSum, cat, n, day, time, inv, market, log, comeback, bookings, mods, heat, known, bag, victims, due, hot, own, tease, lv, build, crew: crew.map(({ askLater, next, t, ...m }) => m), applicants, ad, scrap, swaps, grudge, fame, racers, rapps, rad, racecar, best, ghost, raced, races, wins, heist: H.save(), jobs })); } catch {}
 }
+const savedText = () => readSave() && localStorage.getItem(KEY);
 function readSave() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.v === 2 && d.inv && d.market ? d : null; } catch { return null; } }
 function restore(d) {
   const { jobs, v, ...rest } = d; Object.assign(G, rest); if (d.tut === undefined) { G.tut = d.served > 0 || d.day > 1 ? 1 : 0; G.seen = G.tut ? Object.fromEntries(INTRO.map(i => [i.id, 1])) : {}; } const base = newInv(); for (const k in base) G.inv[k] = { ...base[k], used: 0, std: 0, mod: 0, ...G.inv[k] };
@@ -134,7 +136,7 @@ function introTick(dt) { // 閒下來才介紹，一次一個
 }
 function helpPanel() {
   const more = INTRO.filter(i => G.seen[i.id]).map(i => `<li><b>${i.name}</b>：${i.help}</li>`).join('');
-  panel(`<h2>怎麼玩</h2><ul><li>跟客人講話，談好價錢。</li><li>到車門旁邊試發動，聽哪裡怪。</li><li>到輪子或車頭旁邊開始修，壞的換新，螺絲鎖到<b>綠色區放開</b>。</li><li>修好找客人交車收錢。</li>${more}</ul><p>${touch ? '左下搖桿走路，滑動畫面看四周。可以直接點客人或車子。右邊按鈕切換視角。' : 'WASD 走路，滑鼠看四周，E／F 互動，也可以直接點客人或車子。V 切換視角，Q 離開維修。開車時按 R 回到路上。'}</p><button id="ok">知道了</button> <button id="again" class="ghost">重看第一單教學</button>`, s => { s.querySelector('#ok').onclick = () => closePanel(); s.querySelector('#again').onclick = () => { G.tut = 0; closePanel(); toast('下一位客人來的時候，會一步一步帶你做', 3); }; });
+  panel(`<h2>怎麼玩</h2><ul><li>跟客人講話，談好價錢。</li><li>到車門旁邊試發動，聽哪裡怪。</li><li>到輪子或車頭旁邊開始修，壞的換新，螺絲鎖到<b>綠色區放開</b>。</li><li>修好找客人交車收錢。</li>${more}</ul><p>${touch ? '左下搖桿走路，滑動畫面看四周。可以直接點客人或車子。右邊按鈕切換視角。' : 'WASD 走路，滑鼠看四周，E／F 互動，也可以直接點客人或車子。V 切換視角，Q 離開維修。開車時按 R 回到路上。'}</p><button id="ok">知道了</button> <button id="again" class="ghost">重看第一單教學</button> <button id="bk" class="ghost">備份進度</button>`, s => { s.querySelector('#bk').onclick = () => { writeSave(); openBackup({ key: KEY, read: savedText }); }; s.querySelector('#ok').onclick = () => closePanel(); s.querySelector('#again').onclick = () => { G.tut = 0; closePanel(); toast('下一位客人來的時候，會一步一步帶你做', 3); }; });
 }
 function buyUpgrade(id) { const u = UPGRADES.find(u => u.id === id); if (!u || G.up[id] || G.money < u.cost) return; G.up[id] = 1; cash(-u.cost, '買' + u.name); sfx.coin(); if (id === 'bay2') { W.tape.visible = false; G.next[1] = 4; } applyShop(); toast('買了' + u.name); }
 let closePC;
@@ -1212,7 +1214,8 @@ async function boot() {
   ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xe0281c, transparent: true, opacity: .85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
   marker = new THREE.Mesh(new THREE.ConeGeometry(.11, .24, 4), new THREE.MeshBasicMaterial({ color: 0xffd83a })); marker.geometry.rotateX(Math.PI); marker.visible = false; scene.add(marker);
   const demo = buildCar(CARS[1]); demo.root.position.set(BAYS[0].x, .95, BAYS[0].z); demo.root.rotation.y = Math.PI; W.arms[0].position.y = 1.05; scene.add(demo.root); hud();
-  const b = $('#start'), f = $('#fresh'), had = readSave(); b.disabled = false; b.textContent = had ? `繼續第 ${had.day} 天` : '開始營業'; f.hidden = !had;
+  const b = $('#start'), f = $('#fresh'); let had; const look = () => { had = readSave(); b.textContent = had ? `繼續第 ${had.day} 天` : '開始營業'; f.hidden = !had; delete f.dataset.sure; f.textContent = '重新開始'; }; look(); b.disabled = false;
+  $('#backupb').hidden = false; $('#backupb').onclick = () => openBackup({ key: KEY, read: savedText, write: t => { localStorage.setItem(KEY, t); look(); } });
   const go = d => { A.init(); sfx.coin(); lock(); fade(d ? `第 ${d.day} 天，回到車廠` : '早上八點，鐵門拉開', () => { demo.dispose(); W.arms[0].position.y = .1; if (d) { restore(d); while (G.jobs.length < 6) G.jobs.push(null); } applyShop(); live = true; if (d && d.heist && H.load(d.heist, G.day)) newSpots(); else { newSpots(); newNight(); } hud(); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); }); };
   b.onclick = () => go(had); f.onclick = () => { if (f.dataset.sure) return go(null); f.dataset.sure = 1; f.textContent = '舊進度會不見，確定？'; };
   addEventListener('pagehide', writeSave); document.addEventListener('visibilitychange', () => document.hidden && writeSave());
