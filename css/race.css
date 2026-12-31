@@ -1,0 +1,35 @@
+/* 比賽 HUD：左上成績、左側順位、右上小地圖；下方留給搖桿和踏板，右側中間留給視角鈕 */
+body.racing #cash,body.racing #dash,body.racing #nav,body.racing #goal,body.racing #slips,body.racing #sneak{display:none!important}
+.race{position:fixed;inset:0;pointer-events:none;color:#fff;font-weight:800;font-variant-numeric:tabular-nums;z-index:2}
+.race-top{position:absolute;left:calc(10px + var(--l));top:calc(10px + var(--t));width:196px;background:#0c3568e6;border-radius:8px;padding:6px 10px 8px;border-bottom:4px solid var(--red);line-height:1.25}
+.race-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
+.race-pos{font:400 36px/1 var(--sign);color:var(--yel)}.race-lap{font-size:15px}
+.race-time{font:400 24px/1.1 var(--sign)}.race-speed{font-size:13px;color:#cfe0f5}
+.race-tyre{display:flex;align-items:center;gap:6px;margin-top:4px}.race-tyre em{font-style:normal;font-size:12px}
+.race-tyre i{flex:1;height:9px;background:#fff3;border-radius:5px;overflow:hidden}.race-tyre i b{display:block;height:100%;background:#35c46b}.race-tyre b.mid{background:var(--yel)}.race-tyre b.bad{background:#ff5340}
+.race-note{font-size:13px;margin-top:3px;color:#cfe0f5}.race-note.warn{color:#3b1a00;background:var(--yel);border-radius:4px;padding:1px 6px}
+.race-list{position:absolute;left:calc(10px + var(--l));top:calc(128px + var(--t));width:138px;margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:2px}
+.race-list li{counter-increment:p;display:flex;align-items:center;gap:5px;background:#10151cbf;border-radius:4px;padding:1px 6px 1px 4px;font-size:13px;line-height:19px;pointer-events:auto;cursor:pointer}
+.race-list li::before{content:counter(p);width:11px;text-align:center}
+.race-list li i{width:5px;height:14px;border-radius:2px;flex:none;box-shadow:0 0 0 1px #fff8}.race-list li span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.race-list li small{font-size:11px;color:var(--yel)}
+.race-list li.me{background:var(--yel);color:#3b1a00}.race-list li.me small{color:#8d130d}.race-list li.eye{outline:2px solid #fff}
+.race.solo .race-list{display:none}
+.race-side{position:absolute;right:calc(10px + var(--r));top:calc(62px + var(--t));width:clamp(108px,16vw,176px);text-align:right}
+.race-map{width:100%;aspect-ratio:1;display:block;background:#0c3568b3;border:3px solid #fff;border-radius:10px}
+.race-gap{white-space:pre;font-size:13px;line-height:1.45;margin-top:4px;text-shadow:0 1px 3px #000,0 0 2px #000}
+.race-lights{position:absolute;left:50%;top:calc(27% + var(--t));transform:translateX(-50%);display:none;gap:8px;background:#10151c;padding:10px 12px;border-radius:10px;border:3px solid #fff}
+.race-lights.up{display:flex}.race-lights i{width:36px;height:36px;border-radius:50%;background:#3a2323}.race-lights i.on{background:#ff2a1a;box-shadow:0 0 14px #ff2a1a}.race-lights.go i{background:#22e06a;box-shadow:0 0 14px #22e06a}
+.race-banner{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:max-content;max-width:min(520px,calc(100vw - 130px));text-align:center;font:400 30px/1.2 var(--sign);background:var(--red);border:3px solid #fff;border-radius:8px;padding:6px 18px;display:none}
+.race-banner.up{display:block}
+.race-say{position:absolute;left:50%;top:calc(12px + var(--t));transform:translateX(-50%);width:max-content;max-width:min(440px,calc(100vw - 24px));background:#fff;color:var(--ink);border-radius:10px;border-left:8px solid var(--red);padding:5px 12px;display:none}
+.race-say.up{display:block}.race-say b{display:block;font-size:12px;color:var(--blue)}.race-say p{margin:0;font-size:15px;font-weight:500;line-height:1.35}
+.race-btns{position:absolute;left:50%;bottom:calc(18px + var(--b));transform:translateX(-50%);display:flex;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:auto}
+.race-btns button{min-height:44px;padding:8px 12px;font-size:15px;background:#0c3568;border:2px solid #fff;white-space:nowrap}
+.race-btns button.on{background:var(--yel);color:#3b1a00}.race-btns button[data-k=box]{background:var(--red)}.race-btns button[data-k=box].on{background:var(--yel);color:#3b1a00}
+/* 手機自己開：按鈕疊在搖桿上方 */
+.touch .race:not(.station) .race-btns{left:calc(10px + var(--l));transform:none;bottom:calc(166px + var(--b));flex-direction:column}
+@media(max-width:700px){.race-banner.up~.race-say{visibility:hidden}.race-say{top:calc(268px + var(--t));left:calc(10px + var(--l));transform:none;max-width:calc(100vw - 86px)}.race-banner{top:calc(350px + var(--t));max-width:calc(100vw - 150px)}}
+@media(max-width:420px){.race-banner{font-size:22px}.race-lights i{width:30px;height:30px}.race.station .race-btns button{padding:8px 9px;font-size:14px}}
+@media(max-height:520px){.race-list li{line-height:16px;font-size:12px}.race-list{top:calc(120px + var(--t))}.race-side{width:104px}.race-lights{top:18%}.race-say{top:calc(8px + var(--t));max-width:40vw}}
+@media(max-width:400px) and (max-height:700px){.race-banner{top:336px}}
+.race.solo .race-btns [data-k=box]{display:none}

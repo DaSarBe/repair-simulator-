@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>什麼都修車行</title>
+<meta name="claude:search" content="A first-person 3D car mechanic comedy game set in a small Taiwanese town, in Traditional Chinese. Players diagnose odd customer complaints, unscrew and swap real car parts, then drive the repaired car back to its owner. They can haggle for parts on the garage computer, roam the town by day and night, and tow stranded cars home. At night they fit rims, wings, exhausts and paint for booked customers, or sneak parts off parked cars while dodging a scooter patrol. Bright low-poly look with shop signs, townhouses, a temple and pineapple fields. 修車遊戲, garage simulator, mechanic simulator, driving game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;800&family=WDXL+Lubrifont+TC&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/pc.css">
+<link rel="stylesheet" href="css/duel.css">
+<link rel="stylesheet" href="css/pit.css">
+<link rel="stylesheet" href="css/race.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+</head>
+<body class="title">
+<canvas id="view" tabindex="0" aria-label="遊戲畫面"></canvas>
+<div id="cross"></div>
+
+<section id="title">
+  <h1>什麼都修車行</h1>
+  <p>修好它，然後親手開去還給客人。螺絲記得鎖緊。</p>
+  <button id="start" class="go" disabled>載入中</button>
+  <button id="fresh" class="ghost" hidden>重新開始</button>
+  <ul id="keys"><li><b>WASD</b>走路、開車</li><li><b>滑鼠</b>看四周</li><li><b>E／F</b>互動</li><li><b>按住</b>拆螺絲、鎖螺絲</li></ul>
+</section>
+
+<div id="hud">
+  <div id="cash"><strong id="money">$0</strong><span id="stars"></span><span id="clock"></span></div>
+  <div id="sneak"><p><span>聲音</span><i><b id="nz"></b></i></p><p><span>被發現</span><i><b id="dt"></b></i></p><p id="bagtext"></p></div>
+  <div id="slips"></div>
+</div>
+<div id="tools"><button id="help" aria-label="操作說明">說明</button><button id="mute" aria-label="開關聲音">聲音：開</button></div>
+<div id="goal"></div>
+<div id="nav"><canvas id="map" width="300" height="300"></canvas><div id="navtext"></div></div>
+<div id="dash"><b id="kmh">0</b><small>km/h</small><span id="cond"></span></div>
+<div id="acts"></div>
+<div id="focus">
+  <div class="seg" role="group" aria-label="工具"><button id="off">拆螺絲</button><button id="on">鎖螺絲</button></div>
+  <span id="tray"></span><button id="leave">離開 <kbd>Q</kbd></button>
+</div>
+<div id="shelf"></div><div id="sel"></div><button id="turn">按住拆</button>
+<div id="pc"></div>
+<canvas id="gauge" width="200" height="200"></canvas>
+<div id="toast" role="status"></div>
+<div id="card"><h2></h2><p></p><div></div></div>
+<div id="say"><h2></h2><p></p><div></div></div>
+<div id="panel"><div class="sheet"></div></div>
+<div id="stick"><i></i></div>
+<div id="orders"></div>
+<button id="eye" aria-label="切換視角，按住回頭看">車內</button>
+<div id="pedals"><button id="brake">煞車<br>倒車</button><button id="gas">油門</button></div>
+<div id="fade"><span></span></div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
