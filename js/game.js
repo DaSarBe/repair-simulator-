@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, pick, rand, tween, tickTweens, mesh, std, FONT, TAU } from './util.js';
 import { CARS, KINDS, PEOPLE, PLACES, GOOD, LATE, SLOW, DENT, LOOSE, UPGRADES, SHOP, MODS, modOf } from './data.js';
 import { buildCar, MAT } from './car.js';
+import { loadPerson, wear, warmWith } from './people.js';
 import { buildWorld, makePerson, makeCat, makeTraffic, tickTraffic, BAYS, DEST, NODES, LINKS, RX, RZ, RW } from './world.js';
 import * as A from './audio.js';
 import { TIERS, newInv, newMarket, rollMarket, openPC } from './pc.js';
@@ -167,7 +168,7 @@ function putCat(j) { j.cat = makeCat(); j.cat.position.set(0, j.car.spec.body ==
 const carFor = p => { const id = p.name === '陳董' ? 'lux' : p.name === '阿土伯' ? 'truck' : pick(['sedan', 'hatch', 'suv']); return CARS.find(c => c.id === id); };
 function makeJob(p, spec, ks, wait) {
   const car = buildCar(spec), faults = ks.map(k => k === 'tire' ? 'wheel' + Math.floor(Math.random() * 4) : k === 'brake' ? 'brake' + Math.floor(Math.random() * 2) : k === 'plug' ? 'plug' + Math.floor(Math.random() * 4) : k);
-  faults.forEach(id => car.parts[id].setBad(true)); const man = makePerson(p), pmax = (240 + ks.length * 80) * (G.up.tea ? 1.5 : 1); man.g.visible = false; scene.add(car.root, man.g);
+  faults.forEach(id => car.parts[id].setBad(true)); const man = wear(makePerson(p), p.name), pmax = (240 + ks.length * 80) * (G.up.tea ? 1.5 : 1); man.g.visible = false; scene.add(car.root, man.g);
   const said = ks.length ? [...KINDS[ks[0]].say, ...(NEWS_SAY[ks[0]] || []), ...(NEWS_SAY[ks[0]] || [])] : [''];
   return { bay: -1, p, car, faults, ks, wait, man, state: 'drivein', line: pick(said), found: [], patience: pmax, pmax, mult: 1, damage: 0, birds: car.cargo.length, tested: false, touched: false };
 }
@@ -183,7 +184,7 @@ function driveIn(j) {
   const { car, man } = j, b = BAYS[j.bay]; car.root.position.set(b.x, 0, 13);
   man.g.position.set(b.x - 2.35, .07, 2.6); man.g.rotation.y = .4;
   sfx.horn(); toast(`叭叭！${j.p.name}開車來了`, 2.2);
-  tween(2.6, k => { const z = lerp(13, b.z, k); car.wheels.forEach(w => w.spin.rotation.x = -z / w.r); car.root.position.z = z; }, () => { man.g.visible = true; j.state = 'ask'; j.askP = 1; sfx.hood(); sfx.good(); save(); if (mode === 'walk' && indoor() && T - turnedAt > .6 && !auto) nudge = { g: man.g, t: 1.4 }; });
+  tween(2.6, k => { const z = lerp(13, b.z, k); car.wheels.forEach(w => w.spin.rotation.x = -z / w.r); car.root.position.z = z; }, () => { man.g.visible = true; man.wave && man.wave(2.5); j.state = 'ask'; j.askP = 1; sfx.hood(); sfx.good(); save(); if (mode === 'walk' && indoor() && T - turnedAt > .6 && !auto) nudge = { g: man.g, t: 1.4 }; });
 }
 function talk(j) {
   { const p = j.man.g.position; if (j.state === 'ask') j.man.g.rotation.y = Math.atan2(me.x - p.x, me.z - p.z); talkTo = j.man.g; }
@@ -1182,7 +1183,7 @@ function step(dt) {
     shelf(); const zb = f.car.bolts.filter(b => b.state === 'out' && !(b.part.optional && !b.part.installed)).length; $('#tray').textContent = f.j.steal ? `背包 ${G.bag.length}／${BAG}` : zb ? `托盤 ${zb} 顆螺絲` : '螺絲都在';
   }
   if (live && !drive && !racing && mode !== 'title') { const o = mode === 'walk' && !indoor(); if ($('#nav').classList.contains('out') !== o) $('#nav').classList.toggle('out', o); body.classList.toggle('out', o); if (o) { $('#navtext').textContent = away ? '大碰灣' : H.near(me, 9)?.place || '小鎮'; if (away) track.drawMap(mc, 300, 300, [{ x: me.x, z: me.z, color: '#d2281f', me: true }]); else drawMap(); } }
-  for (const j of G.jobs) if (j) j.man.tick(T, j.walking, mode === 'dialog' && $('#say').children[0].textContent === j.p.name);
+  for (const j of G.jobs) if (j) { j.man.mad = j.state === 'ask' && (j.askP ?? 1) < .35; j.man.tick(T, j.walking, mode === 'dialog' && $('#say').children[0].textContent === j.p.name); }
   for (const j of spots) { j.man.g.visible = Math.hypot(j.man.g.position.x - cam.position.x, j.man.g.position.z - cam.position.z) < 80; j.man.tick(T, false, $('#say').style.display === 'block' && $('#say').children[0].textContent === j.p.name); }
   for (const f of folks) { const v = Math.hypot(f.man.g.position.x - cam.position.x, f.man.g.position.z - cam.position.z) < 55; f.man.g.visible = v; if (v) f.man.tick(T, false, mode === 'dialog' && $('#say').children[0].textContent === f.name); }
   if (W.cat) W.cat.userData.tail.rotation.z = Math.sin(T * 2) * .5;
@@ -1200,11 +1201,12 @@ let last = 0; function frame(t) {
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "WDXL Lubrifont TC"', '什麼都修車行有輪子來平安順天西藥房')]), new Promise(r => setTimeout(r, 2500))]); } catch {}
   W = buildWorld(scene); traffic = makeTraffic(scene, touch ? 7 : 11);
+  warmWith(renderer, scene);
   H = makeHeist({ scene, W, CARS, PEOPLE, buildCar, makePerson, touch }); night = makeNight({ scene, renderer, sun, hemi, W, garageLights, touch }); tow = buildTowTruck(); parkTow(); scene.add(tow.root); W.col.push({ x0: -5.5, x1: -3.3, z0: -6.8, z1: -5.7 });
   { const g = new THREE.Group(), cloth = std(0x2f8f6b, .9), k = MAT.steel; g.position.set(-4.4, .07, -6.25); scene.add(g); mesh(new THREE.BoxGeometry(1.5, .05, .7), cloth, .2, .42, 0, g); const b = mesh(new THREE.BoxGeometry(.75, .05, .7), cloth, -.82, .58, 0, g); b.rotation.z = -.5; for (const x of [-.45, .85]) for (const z of [-.33, .33]) mesh(new THREE.BoxGeometry(.04, .42, .04), k, x, .2, z, g); mesh(new THREE.BoxGeometry(.3, .1, .5), MAT.white, -.85, .68, 0, g).rotation.z = -.5; }
   { const shirts = [0xd9483b, 0x3b78c4, 0xf6c927, 0x37b3a5, 0xe9418b, 0xf1f1ec, 0x6b57a8, 0xf0642c], names = ['豆花攤老闆', '等公車的同學', '遛狗的大姐', '外送員', '買菜的阿姨', '滑手機的大哥', '里長伯', '拍照的遊客']; W.walkers.slice(0, touch ? 6 : 8).forEach((w, i) => { const man = makePerson({ shirt: shirts[i], pants: [0x3b4a63, 0x33363c, 0x5b3f75][i % 3], hair: [0x1b1512, 0x4a2a22, 0xcccccc][i % 3], perm: i === 4 || i === 2, long: i === 7, hat: i === 3 ? 0xe9418b : 0 }); man.g.position.set(w.x, .08, w.z); man.g.rotation.y = w.yaw; scene.add(man.g); folks.push({ man, name: names[i], i: 0, lines: STREET.filter((_, k) => k % 8 === i || k % 8 === (i + 3) % 8) }); }); }
   thing('bed', -4.4, .7, -6.25, 2.2, 1, .8); thing('shop', -7.4, 1.2, -6.2, 1.9, 1.4, .9); thing('radio', 5.2, 1.2, -6.4, .8, .7, .7); thing('cat', -1.6, .4, -6.3, .9, .9, .7); thing('tea', -7.4, .7, 3.6, 1.4, .7, .9);
-  track = makeTrack({ scene, touch }); track.setActive(false); R = makeRace({ scene, track, sfx, touch }); pitGame = makePit({ scene, cam, sfx, touch }); shop = makeShop({ scene, W, touch }); duel = makeDuel({ scene, cam, W, makePerson, sfx, touch }); hero = makePlayer({ scene, cam }); guide = makeGuide({ cam, touch: () => touch, onGo: followGoal, toast: toastQ });
+  track = makeTrack({ scene, touch }); track.setActive(false); R = makeRace({ scene, track, sfx, touch }); pitGame = makePit({ scene, cam, sfx, touch }); shop = makeShop({ scene, W, touch }); duel = makeDuel({ scene, cam, W, makePerson, sfx, touch }); hero = makePlayer({ scene, cam }); hero.man.ready.then(() => { if (!G.n) loadPerson(SCRIPT[0].who).catch(() => {}); }); /* 第一位客人先準備好 */ guide = makeGuide({ cam, touch: () => touch, onGo: followGoal, toast: toastQ });
   const am = new THREE.MeshBasicMaterial({ color: 0xffd83a, transparent: true, opacity: .85, depthWrite: false }), as = new THREE.Shape([[0, 1], [.95, -.1], [.95, -.75], [0, .3], [-.95, -.75], [-.95, -.1]].map(p => new THREE.Vector2(...p))), ag = new THREE.ShapeGeometry(as); ag.rotateX(-Math.PI / 2);
   for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(ag, am); m.visible = false; m.renderOrder = 2; scene.add(m); arrows.push(m); }
   ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xe0281c, transparent: true, opacity: .85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);

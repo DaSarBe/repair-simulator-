@@ -1,6 +1,7 @@
 // 以德服人：車廠門口的卡通對決（沒有血、沒有受傷，只有噹噹噹跟小鳥）
 import * as THREE from 'three';
 import { TAU, clamp, lerp, pick, rand, std, rbox, mesh } from './util.js';
+import { wear } from './people.js';
 
 // wind：預告秒數；dmg：打中扣多少面子；idle：兩招之間的空檔
 const FOES = {
@@ -110,7 +111,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     p.legs = kids.filter(o => Math.abs(o.position.y - .78) < .01); p.arms = kids.filter(o => Math.abs(o.position.y - 1.28) < .01);
     // 材質各自複製，發亮時才不會連累別人
     const seen = new Map(); p.g.traverse(o => { if (o.isMesh) { if (!seen.has(o.material)) seen.set(o.material, o.material.clone()); o.material = seen.get(o.material); } });
-    p.mats = [...seen.values()]; p.g.position.set(x, 0, z); p.g.rotation.y = yaw; S.root.add(p.g); return p;
+    p.mats = [...seen.values()]; if (data.name) wear(p, data.name, { own: true, puppet: true }); p.g.position.set(x, 0, z); p.g.rotation.y = yaw; S.root.add(p.g); return p;
   }
   function el(cls, parent, html = '', tag = 'div') { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e; }
   function say(who, text, sec = 2.2) { S.bubble.textContent = ''; el('duel-who', S.bubble, '', 'b').textContent = who; S.bubble.append(text); S.bubble.classList.add('on'); S.sayT = sec; }
@@ -133,6 +134,9 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     S.man = person(foe, at.x, at.z - .75, 0);
     S.hand = new THREE.Group(); S.hand.position.set(0, -.55, .02); S.hand.rotation.x = Math.PI / 2; S.man.arms[0].add(S.hand);
     S.weapon = k.make(); S.hand.add(S.weapon); S.weapon.traverse(q => q.isMesh && S.man.mats.push(q.material));
+    { const me = S; me.man.ready && me.man.ready.then(M => { if (!M || S !== me) return; // 武器移到新模型的手掌
+      M.root.traverse(q => q.isMesh && me.man.mats.push(q.material)); const p = n => me.man.g.worldToLocal(M.bones[n].getWorldPosition(new THREE.Vector3())); me.man.g.updateMatrixWorld(true);
+      const a = p('upperarm_r'), b = p('lowerarm_r'), c = p('hand_r'), d = p('middle_01_r'); me.man.arms[0].position.copy(a); me.hand.position.set(-(a.distanceTo(b) + b.distanceTo(c)) * .1, -(a.distanceTo(b) + b.distanceTo(c) + c.distanceTo(d) * .8), .02); }); }
     S.dizzy = makeDizzy(); S.root.add(S.dizzy.g);
     if (o.helper) { S.mate = person({ shirt: 0x6b57a8, pants: 0x33363c, hair: 0x1b1512 }, at.x + 1.25, at.z - 1, -.5); }
     // 第一人稱的手與傢伙
@@ -352,7 +356,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     m.head.rotation.set(0, 0, dizzy ? Math.sin(t * 8) * .22 : Math.sin(t * 1.5) * .04);
     m.mouth.scale.y = S.sayT > 0 ? 1 + Math.abs(Math.sin(t * 16)) * 2.6 : dizzy ? 2.2 : 1;
     for (const q of m.mats) { q.emissive.setHex(glow ? (hot ? 0xff7a10 : 0xffc400) : 0); q.emissiveIntensity = glow; }
-    m.g.updateMatrixWorld(true);
+    m.g.updateMatrixWorld(true); m.puppet && m.puppet(t);
     S.dizzy.g.visible = dizzy || S.flinch > .3;
     m.head.getWorldPosition(v); S.dizzy.g.position.set(v.x, v.y + .3, v.z); S.dizzy.tick(t);
     // 飛出去的拖鞋
