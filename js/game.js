@@ -805,7 +805,7 @@ function sleep(forced) {
 let actKey = '', acts = [], holdT = 0;
 function drawActs() {
   acts = actions(); const k = acts.map(a => a.key + a.label).join('|');
-  if (k !== actKey) { actKey = k; const e = $('#acts'); e.innerHTML = ''; holdT = 0; acts.forEach((a, i) => { const b = document.createElement('button'); b.innerHTML = `<kbd>${a.key}</kbd>${esc(a.label)}<i></i>`; b.tabIndex = -1; b.onpointerdown = ev => { ev.preventDefault(); if (a.hold) keys.KeyE = true; else run(a.key); }; b.onpointerup = b.onpointerleave = () => { if (a.hold) keys.KeyE = false; }; e.append(b); }); }
+  if (k !== actKey) { actKey = k; const e = $('#acts'); e.innerHTML = ''; holdT = 0; if (touch) keys.KeyE = false; acts.forEach((a, i) => { const b = document.createElement('button'); b.innerHTML = `<kbd>${a.key}</kbd>${esc(a.label)}<i></i>`; b.tabIndex = -1; b.onpointerdown = ev => { ev.preventDefault(); if (a.hold) keys.KeyE = true; else run(a.key); }; b.onpointerup = b.onpointerleave = () => { if (a.hold) keys.KeyE = false; }; e.append(b); }); }
 }
 function run(k) { const a = acts.find(a => a.key === k); if (a && a.fn && !busy) { sfx.click(); a.fn(); } }
 
@@ -937,27 +937,40 @@ addEventListener('keydown', e => {
   if (mode === 'dialog') { if (sayDone && /Space|Enter|KeyE/.test(e.code)) { e.preventDefault(); return sayDone(); } const m = /^(Digit|Numpad)([1-4])$/.exec(e.code), b = $('#say').style.display === 'block' ? $('#say').querySelectorAll('button') : []; if (m && b[m[2] - 1]) b[m[2] - 1].click(); else if (/KeyE/.test(e.code)) { if (b[0]) b[0].click(); else if ($('#panel').classList.contains('up')) $('#ok')?.click(); } return; }
   if (e.code === 'KeyE') run('E'); if (e.code === 'KeyF') run('F'); if (mode === 'focus') { if (e.code === 'KeyQ' || e.code === 'Escape') leaveFocus(); if (e.code === 'Tab' || e.code === 'KeyR') { e.preventDefault(); if (!held) tool(wrench === 'on' ? 'off' : 'on'); } } if (mode === 'drive' && e.code === 'KeyR') unstick(); if ((mode === 'drive' || mode === 'gp' && !racing.driver) && e.code === 'KeyV') nextView(); if (mode === 'gp' && racing && racing.driver) { const n = { Digit1: 'push', Digit2: 'save', Digit3: 'box' }[e.code]; if (n) R.order(n); } if (mode === 'gp' && racing && !racing.driver) { if (e.code === 'KeyR') R.reset(); if (e.code === 'KeyB') R.order('box'); } if (mode === 'drive' && e.code === 'KeyN' && drive.free) { nav++; setNav(); sfx.click(); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { turning = false; for (const k in keys) keys[k] = false; if (held) release(); });
+addEventListener('keyup', e => { keys[e.code] = false; }); 
+// 切走 App、跳通知、鎖螢幕時，手機可能不會送「手指離開」，全部當作放開
+function clearInput() { turning = viewHold = false; for (const k in keys) keys[k] = false; ped.gas = ped.brake = 0; if (held) release(); lp = null; fingers.clear(); setStick(null); }
+addEventListener('blur', clearInput); addEventListener('pagehide', clearInput); document.addEventListener('visibilitychange', clearInput);
 function turn(dx, dy, s) { if (mode === 'walk' || mode === 'chase') { me.yaw -= dx * s; me.pitch = clamp(me.pitch - dy * s, -1.35, 1.35); } else if (racing && !racing.driver) { racing.lookT = clamp((racing.lookT || 0) - dx * s, -2.6, 2.6); } else if (mode === 'drive' && drive) { drive.lookT = clamp((drive.lookT || 0) - dx * s, -2.2, 2.2); drive.lookP = clamp(drive.lookP - dy * s, -.6, .5); } }
 document.addEventListener('mousemove', e => { if (document.pointerLockElement === view) turn(e.movementX, e.movementY, .0022); });
-let sp = null, lp = null; const knob = $('#stick i');
+let lp = null; const knob = $('#stick i'), fingers = new Map(), veil = $('#fade');
+function setStick(f) { stick.x = f ? clamp((f.x - f.ox) / 46, -1, 1) : 0; stick.y = f ? clamp((f.y - f.oy) / 46, -1, 1) : 0; knob.style.transform = f ? `translate(${stick.x * 34}px,${stick.y * 34}px)` : ''; }
+// 每次都以螢幕上「現在真的有」的手指為準，不靠離開訊號；左下是搖桿、其他地方轉視角，都聽最新那一指
+function touches(e) {
+  if (e.type === 'touchstart' && e.cancelable) e.preventDefault();
+  const live = new Set(); let look = null, dx = 0, dy = 0;
+  for (const t of e.touches) { if (t.target !== view && !veil.contains(t.target)) continue; const x = t.clientX, y = t.clientY, id = t.identifier; live.add(id); let f = fingers.get(id); if (!f) fingers.set(id, f = { ox: x, oy: y, x, y, left: x < innerWidth * .42 && y > innerHeight * .4 }); f.dx = x - f.x; f.dy = y - f.y; f.x = x; f.y = y; }
+  let st = null; for (const [id, f] of fingers) { if (!live.has(id)) fingers.delete(id); else if (f.left) st = f; else look = f; }
+  if (look) { dx = look.dx; dy = look.dy; } setStick(st); if (dx || dy) turn(dx, dy, .005);
+}
+for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) for (const el of [view, veil]) el.addEventListener(n, touches, { passive: false }); // 黑幕時先按著，亮起來就能接著走
+document.addEventListener('gesturestart', e => e.preventDefault()); // iPhone 兩指縮放會把觸控搶走
 view.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && !touch) { touch = true; body.classList.add('touch'); }
   if (busy) return; if (mode === 'focus') return focusDown(e.clientX, e.clientY);
-  if (e.pointerType === 'touch') { if (!sp && e.clientX < innerWidth * .42 && e.clientY > innerHeight * .4) sp = { id: e.pointerId, x: e.clientX, y: e.clientY }; else if (!lp) lp = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
-  else if ((['walk', 'chase', 'drive'].includes(mode) || racing && !racing.driver && !pitGame.active) && document.pointerLockElement !== view) { lp = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); }
+  if (e.pointerType === 'touch') return;
+  if ((['walk', 'chase', 'drive'].includes(mode) || racing && !racing.driver && !pitGame.active) && document.pointerLockElement !== view) { lp = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); }
 });
 addEventListener('pointermove', e => {
   if (held) { return; }
-  if (sp && e.pointerId === sp.id) { const dx = clamp((e.clientX - sp.x) / 46, -1, 1), dy = clamp((e.clientY - sp.y) / 46, -1, 1); stick.x = dx; stick.y = dy; knob.style.transform = `translate(${dx * 34}px,${dy * 34}px)`; }
-  else if (lp && e.pointerId === lp.id && document.pointerLockElement !== view) { turn(e.clientX - lp.x, e.clientY - lp.y, .005); lp.x = e.clientX; lp.y = e.clientY; }
+  if (lp && e.pointerId === lp.id && document.pointerLockElement !== view) { turn(e.clientX - lp.x, e.clientY - lp.y, .005); lp.x = e.clientX; lp.y = e.clientY; }
   if (mode === 'focus') view.style.cursor = screenPick(e.clientX, e.clientY) ? 'pointer' : '';
 });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { turning = false; if (held) release(); if (sp && e.pointerId === sp.id) { sp = null; stick.x = stick.y = 0; knob.style.transform = ''; } if (lp && e.pointerId === lp.id) lp = null; });
-for (const [id, k] of [['gas', 'gas'], ['brake', 'brake']]) { const b = $('#' + id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); ped[k] = 1; }; b.onpointerup = b.onpointercancel = () => ped[k] = 0; }
-{ const b = $('#turn'); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); turnDown(); }; b.onpointerup = b.onpointercancel = () => { turning = false; }; }
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { turning = false; if (held) release(); if (lp && e.pointerId === lp.id) lp = null; });
+for (const [id, k] of [['gas', 'gas'], ['brake', 'brake']]) { const b = $('#' + id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); ped[k] = 1; }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => ped[k] = 0; }
+{ const b = $('#turn'); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); turnDown(); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { turning = false; }; }
 function nextView() { toast('視角：' + viewer.next(), 1.2); sfx.click(); $('#eye').textContent = viewer.name; }
-{ const b = $('#eye'); let t = 0; b.textContent = viewer.name; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); t = setTimeout(() => { t = 0; viewHold = true; }, 280); }; b.onpointerup = b.onpointercancel = e => { if (t) { clearTimeout(t); t = 0; if (e.type === 'pointerup') nextView(); } viewHold = false; b.blur(); }; }
+{ const b = $('#eye'); let t = 0; b.textContent = viewer.name; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); t = setTimeout(() => { t = 0; viewHold = true; }, 280); }; b.onpointerup = b.onpointercancel = e => { if (t) { clearTimeout(t); t = 0; if (e.type === 'pointerup') nextView(); } viewHold = false; b.blur(); }; b.onlostpointercapture = () => { clearTimeout(t); t = 0; viewHold = false; }; }
 $('#nav').onclick = () => { if (drive && drive.free) { nav++; setNav(); sfx.click(); } };
 view.addEventListener('contextmenu', e => e.preventDefault());
 $('#help').onclick = () => mode !== 'dialog' && !focus && helpPanel(); $('#mute').onclick = e => { e.target.textContent = A.toggleMute() ? '聲音：關' : '聲音：開'; e.target.blur(); };
@@ -1059,4 +1072,4 @@ function draw() {
   if (drive && viewer.i > 1) for (const t of traffic) if (Math.hypot(t.g.position.x - cam.position.x, t.g.position.z - cam.position.z) < 3.8) hide(t.g);
   renderer.render(scene, cam); for (const o of lodOff) o.visible = true; lodOff.length = 0;
 }
-window.garage = { goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
+window.garage = { fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
