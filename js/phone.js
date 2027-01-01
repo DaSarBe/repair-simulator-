@@ -8,7 +8,7 @@ const TITLE = Object.fromEntries(APPS);
 const icon = (n, cls) => { const i = el('i', { class: cls }); i.innerHTML = ic(n); return i; };
 
 export function makePhone(root, button, api) {
-  let on = false, app = 'home', sub = '', last = '', pin = 'home', downAt = 0, down = false, pending = false;
+  let on = false, app = 'home', sub = '', last = '', pin = '', downAt = 0, down = false, pending = false;
   const read = new Set(); // 看過的訊息
   const { sfx } = api, kit = makeViews(api.ctx, () => draw(true)), V = kit.views;
   const btn = (f, text, fn, cls = '', extra = {}) => el('button', { type: 'button', 'data-f': f, class: 'btn ' + cls, text, onclick: () => { sfx.click(); fn(); }, ...extra });
@@ -61,10 +61,11 @@ export function makePhone(root, button, api) {
   }
   function mapView() {
     const pins = api.pins(); if (!pins.length) { const c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c); return [el('div', { class: 'map' }, c), card('大碰灣國際賽道', '', el('p', { text: '比完或不想比了，隨時可以回車廠。' }), btn('leave-track', '開拖車回車廠', api.leaveTrack, 'hot'))]; }
-    const p = pins.find(p => p.id === pin) || pins[0], c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c);
+    const p = pins.find(p => p.id === (pin || api.mapPin())) || pins.find(p => p.id === 'home'), pick = id => { sfx.click(); pin = id; draw(true); }; let at = [0, 0]; const c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c);
     return [
-      el('div', { class: 'map' }, c, ...pins.map(q => { const b = el('button', { type: 'button', class: `pin ${q.color}${q === p ? ' on' : ''}`, 'data-f': 'pin-' + q.id, 'aria-label': q.name, 'aria-pressed': String(q === p), onclick: () => { sfx.click(); pin = q.id; draw(true); } }, el('i')); b.style.left = q.x + '%'; b.style.top = q.y + '%'; return b; })),
+      el('div', { class: 'map' }, c, el('button', { type: 'button', class: 'map-tap', 'data-f': 'map-tap', tabindex: '-1', 'aria-label': '點馬路插旗子', onpointerdown: e => { const r = e.currentTarget.getBoundingClientRect(); at = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }, onclick: () => pick(api.flagAt(...at)) }), ...pins.map(q => { const b = el('button', { type: 'button', class: `pin ${q.color}${q === p ? ' on' : ''}${q.on ? ' going' : ''}`, 'data-f': 'pin-' + q.id, 'aria-label': q.name, 'aria-pressed': String(q === p), onclick: () => pick(q.id) }, el('i')); b.style.left = q.x + '%'; b.style.top = q.y + '%'; return b; })),
       (() => { const k = card(p.name, p.dist, el('p', { text: p.text }), ...p.acts.map(([f, t, fn, cls]) => btn(f, t, fn, cls))); k.classList.add('map-card'); return k; })(),
+      el('div', { class: 'chips', role: 'group', 'aria-label': '目的地' }, ...pins.map(q => el('button', { type: 'button', class: 'chip ' + q.color, 'data-f': 'chip-' + q.id, 'aria-pressed': String(q === p), onclick: () => pick(q.id) }, el('i'), el('span', { text: q.name })))), el('p', { class: 'hint', text: '也可以直接點地圖上的馬路，插旗子當目的地。' }),
     ];
   }
   function bookView() {
@@ -80,7 +81,7 @@ export function makePhone(root, button, api) {
     if (sub === 'help') { const d = el('div', { class: 'card help' }); d.innerHTML = api.help(); return [d]; } // 遊戲自己寫的文字，沒有玩家輸入
     const o = api.options(), sw = (f, t, v, fn) => el('button', { type: 'button', class: 'switch', role: 'switch', 'data-f': f, 'aria-checked': String(v), onclick: () => { fn(); sfx.click(); draw(true); } }, el('span', { text: t }), el('i'));
     return [
-      card('', '', sw('mute', '聲音', o.sound, o.toggleSound), sw('buzz', '訊息來時手機震動', o.buzz, o.toggleBuzz)),
+      card('', '', sw('mute', '聲音', o.sound, o.toggleSound), ...[['fx', '音效'], ['env', '環境音']].flatMap(([k, t]) => [el('p', { class: 'vol', text: t }), seg(o.vols.map((n, i) => [i, n]), o.vol(k), i => { o.setVol(k, i); draw(true); }, 'vol-' + k)]), sw('buzz', '訊息來時手機震動', o.buzz, o.toggleBuzz)),
       card('走路視角', '', seg(o.walk.names.map((n, i) => [i, n]), o.walk.i, i => { o.walk.set(i); draw(true); }, 'wv')),
       card('開車視角', '', seg(o.car.names.map((n, i) => [i, n]), o.car.i, i => { o.car.set(i); draw(true); }, 'cv')),
       card('', '', btn('help', '怎麼玩', () => go('set', 'help')), btn('again', '重看第一單教學', api.again, 'line'), btn('backup', '備份進度', api.backup, 'line')),
@@ -116,7 +117,7 @@ export function makePhone(root, button, api) {
     if (had) { let n = [...body.querySelectorAll('[data-f]')].find(b => b.dataset.f === had); if (!n || n.disabled) n = (n?.closest('[data-item]') || item && [...body.querySelectorAll('[data-item]')].find(b => b.dataset.item === item))?.querySelector('button:not(:disabled)'); n?.focus({ preventScroll: true }); }
     if (app === 'msg' && sub === 'lamp' && kit.takeChat() && !top) { const s = body.querySelector('.pc-say:last-child'), p = body.querySelector('.pc-picks'); if (s && p) { const b = body.getBoundingClientRect(); body.scrollTop += Math.min(s.getBoundingClientRect().top - b.top - 8, Math.max(0, p.getBoundingClientRect().bottom - b.bottom + 8)); } }
   }
-  function open(a = 'home', s = '') { const was = on; on = true; app = a; sub = s; last = ''; kit.reset(); root.hidden = false; if (!was) { sfx.click(); api.onToggle(true); } draw(true, true); }
+  function open(a = 'home', s = '') { const was = on; on = true; pin = ''; app = a; sub = s; last = ''; kit.reset(); root.hidden = false; if (!was) { sfx.click(); api.onToggle(true); } draw(true, true); }
   function close() { if (!on) return; on = false; down = false; root.hidden = true; last = ''; body.replaceChildren(); api.onToggle(false); badge(); }
 
   // 一指推搖桿、另一指按手機：iPhone 這時不會送 click，也不一定會捲動，所以自己判斷

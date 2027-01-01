@@ -94,7 +94,7 @@
 #phone .pc,#phone .pc-window{display:contents}
 #phone .pc-grid{display:flex;flex-direction:column;gap:8px}
 #phone .pc-card>*,#phone .pc-phone>*{flex:none}
-#phone .p-body button:not(.pc-plain,.pc-sell,.pc-danger,.btn,.app,.thread,.next,.pin,.switch,.pc-paint,.seg button){background:var(--blue);border:1px solid transparent}
+#phone .p-body button:not(.pc-plain,.pc-sell,.pc-danger,.map-tap,.chip,.btn,.app,.thread,.next,.pin,.switch,.pc-paint,.seg button){background:var(--blue);border:1px solid transparent}
 #phone .p-body button.pc-sell{background:var(--yel);color:#2a1c00;border:1px solid transparent}
 #phone .p-body button.pc-plain{background:transparent;border:1px solid var(--line-2);color:var(--text)}
 #phone .p-body button.pc-danger{background:var(--red);border:1px solid transparent}
@@ -214,3 +214,15 @@ body.has-phone #goal{max-width:100%}
 #phone :is(.pc-haggle,.haggle) button{padding-inline:2px;white-space:nowrap}
 /* 矮的直拿：手機開著時，提示暫時蓋在任務那一行上，不蓋住手機 */
 @media(orientation:portrait) and (max-height:760px){body.has-phone #toast{top:var(--top)!important;z-index:9}}
+
+/* 導航：點馬路插旗、目的地清單 */
+.p-body .map-tap{position:absolute;inset:0;width:100%;height:100%;padding:0;background:none;border-radius:0}
+.pin.place i{width:14px;height:14px;background:#dfe7f0;border-color:var(--ink)}
+.pin.flag i,.chip.flag i{background:var(--ok)}
+.pin.going i{outline:3px solid var(--yel)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.p-body .chip{display:flex;align-items:center;gap:7px;padding:6px 12px;background:#1b2939;border:1px solid var(--line);color:var(--text);font-size:var(--fs-s)}
+.p-body .chip[aria-pressed=true]{background:var(--blue);border-color:var(--white)}
+.chip i{width:10px;height:10px;border-radius:50%;background:#dfe7f0;flex:none}
+.chip.blue i{background:#5aa2ee}.chip.orange i{background:#e8720c}.chip.yel i{background:var(--yel)}.chip.red i{background:var(--red)}.chip.white i{background:#b6c2d2}
+.hint,.vol{font-size:var(--fs-s);color:var(--dim)}

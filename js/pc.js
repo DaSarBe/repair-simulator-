@@ -82,7 +82,7 @@ export function el(tag, props, ...kids) {
     if (v === false || v == null) continue;
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
-    else if (k === 'onclick') n.onclick = v;
+    else if (k.startsWith('on')) n[k] = v;
     else n.setAttribute(k, v === true ? '' : v);
   }
   n.append(...kids.filter(Boolean));

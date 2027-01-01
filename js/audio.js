@@ -1,26 +1,36 @@
 // 全部音效都用程式合成，不需要素材檔
-let ac, master, eng, musicOn = false, timer, muted = false;
+let ac, master, fx, env, eng, musicOn = false, timer;
+const SKEY = 'fix-anything-sound', VOL = [0, .35, .7, 1]; export const VOLS = ['關', '小', '中', '大']; // 音效（動作、引擎）和環境音（街上、蟲鳴、海浪、收音機）分開調
+const pref = { mute: false, fx: 3, env: 2 }; try { const o = JSON.parse(localStorage.getItem(SKEY)); if (o) { pref.mute = o.mute === true; for (const k of ['fx', 'env']) if (VOL[o[k]] != null) pref[k] = o[k]; } } catch {}
 export function init() {
-  if (ac) { ac.resume(); return; }
+  if (ac) return wake();
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination);
+  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 10; lim.attack.value = .004; lim.release.value = .18; lim.connect(ac.destination); // 很多聲音一起響時不破音
+  master = ac.createGain(); master.gain.value = pref.mute ? 0 : .5; master.connect(lim);
+  fx = ac.createGain(); fx.gain.value = VOL[pref.fx]; fx.connect(master); env = ac.createGain(); env.gain.value = VOL[pref.env]; env.connect(master);
+  // 接電話、切到別的 App 再回來，手機會把聲音停掉：碰一下畫面就接回來
+  for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend?.().catch(() => {}) : wake()); wake();
 }
-export const isMuted = () => muted;
-export function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; return muted; }
-function tone(f, d, type = 'square', v = .15, f2 = f, at = 0) {
+function wake() { if (ac && ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); }
+const keep = () => { try { localStorage.setItem(SKEY, JSON.stringify(pref)); } catch {} };
+export const isMuted = () => pref.mute, volume = k => pref[k];
+export function toggleMute() { pref.mute = !pref.mute; if (master) master.gain.value = pref.mute ? 0 : .5; keep(); return pref.mute; }
+export function setVolume(k, i) { pref[k] = i; const g = k === 'fx' ? fx : env; if (g) g.gain.setTargetAtTime(VOL[i], ac.currentTime, .05); keep(); }
+function tone(f, d, type = 'square', v = .15, f2 = f, at = 0, to = fx) {
   if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d);
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-  o.connect(g).connect(master); o.start(t); o.stop(t + d);
+  o.connect(g).connect(to); o.start(t); o.stop(t + d);
 }
 let nb;
-function noise(d, v = .2, freq = 1500, q = 1, at = 0) {
+function noise(d, v = .2, freq = 1500, q = 1, at = 0, to = fx) {
   if (!ac) return;
   if (!nb) { nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const a = nb.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
   const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = nb; s.loop = true; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + d);
+  s.connect(f).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + d);
 }
 export const sfx = {
   click: () => tone(700, .04, 'square', .06),
@@ -32,7 +42,19 @@ export const sfx = {
   snap: () => { noise(.12, .5, 2200, 1); tone(300, .2, 'sawtooth', .15, 60); },
   clank: () => { tone(420, .25, 'triangle', .25, 380); tone(1130, .18, 'sine', .15); noise(.05, .3, 2500); },
   hood: () => { noise(.25, .3, 400, 1); tone(120, .2, 'sine', .3, 70); },
-  lift: () => { noise(1.4, .1, 300, 2); tone(70, 1.4, 'sawtooth', .07, 95); },
+  lift: () => { sfx.clunk(); noise(1.25, .13, 420, 1.5, .05); tone(96, 1.2, 'sawtooth', .07, 128, .05); tone(193, 1.2, 'triangle', .06, 257, .05); tone(1180, 1.1, 'sine', .012, 1420, .1); noise(.3, .16, 3600, .8, 1.15); }, // 油壓頂車機：馬達、油壓聲、最後洩壓
+  clunk: () => { tone(110, .09, 'square', .12, 62); noise(.05, .3, 1100, 1.2); },
+  doorOpen: () => { noise(.025, .3, 3000, 2); tone(310, .04, 'square', .05, 220); noise(.22, .07, 700, 1, .05); tone(170, .18, 'triangle', .03, 260, .06); },
+  doorShut: () => { noise(.1, .1, 800, 1); tone(92, .16, 'sine', .5, 48, .08); noise(.07, .5, 420, .9, .08); noise(.03, .2, 2600, 2, .1); },
+  carIn: () => { noise(2.2, .2, 260, .8); tone(74, 1.3, 'sawtooth', .09, 52); tone(52, 1.1, 'sawtooth', .08, 40, 1.2); noise(.7, .09, 1700, 1.5, 1.6); }, // 客人的車開進來、停下
+  msg: () => { tone(784, .12, 'triangle', .17); tone(1175, .22, 'triangle', .17, 1175, .11); tone(2350, .16, 'sine', .03, 2350, .11); },
+  alert: () => { for (const at of [0, .17, .34]) tone(988, .1, 'triangle', .19, 988, at); },
+  arrived: () => { [[659, 0], [784, .11], [988, .22]].forEach(([f, at]) => tone(f, .2, 'triangle', .16, f, at)); },
+  // 腳步：藍白拖先落地、再啪一聲打腳跟。ground：floor 車廠、road 馬路、grass 草地
+  step: (ground, k = 1) => {
+    const r = .85 + Math.random() * .3; if (ground === 'grass') { noise(.1, .1 * k, 1500 * r, .7); noise(.07, .07 * k, 3400 * r, .8, .04); return; }
+    const hard = ground === 'floor'; noise(.045, .2 * k, (hard ? 620 : 480) * r, 1); noise(.028, (hard ? .13 : .08) * k, 2300 * r, 1.4, .075); if (hard) tone(150 * r, .04, 'sine', .06 * k, 90);
+  },
   crash: () => { noise(.5, .8, 700, .6); tone(90, .3, 'square', .2, 40); },
   horn: () => { tone(420, .35, 'sawtooth', .1); tone(530, .35, 'sawtooth', .1); },
   splash: () => { for (let i = 0; i < 5; i++) noise(.22, .16, 1100 + i % 3 * 500, .8, i * .16); tone(620, .1, 'sine', .08, 380, .5); },
@@ -74,7 +96,7 @@ export function screech(k) {
   if (!sk) {
     if (!(k > 0)) return;
     const g = ac.createGain(), f = ac.createBiquadFilter(), w = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain();
-    g.gain.value = .0001; g.connect(master); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 3; f.connect(g); w.gain.value = .35; w.connect(f);
+    g.gain.value = .0001; g.connect(fx); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 3; f.connect(g); w.gain.value = .35; w.connect(f);
     const a = osc('sawtooth', w), b = osc('square', w); a.frequency.value = 870; b.frequency.value = 912; lfo.frequency.value = 17; depth.gain.value = 38; lfo.connect(depth); depth.connect(a.frequency); depth.connect(b.frequency); lfo.start();
     sk = { g, all: [a, b, lfo] };
   }
@@ -92,13 +114,13 @@ export function engine(on) {
   if (!ac) return;
   if (on && !eng) {
     const f = ac.createBiquadFilter(), g = ac.createGain();
-    f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = .0001; f.connect(g).connect(master);
+    f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = .0001; f.connect(g).connect(fx);
     eng = { a: osc('sawtooth', f), b: osc('square', f), f, g, more: [], all: [] };
     // more：[振盪器, 相對引擎頻率的倍數]
     if (exType === 'cannon') eng.more = [[osc('sawtooth', f), .253], [osc('square', f), .502]];
     if (exType === 'twin') eng.more = [[osc('sawtooth', f), 1.018], [osc('square', f), .49]];
     if (exType === 'whistle') {
-      const w = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(); w.gain.value = .0001; w.connect(master);
+      const w = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(); w.gain.value = .0001; w.connect(fx);
       const o = osc('sine', w); lfo.frequency.value = 6.5; depth.gain.value = 45; lfo.connect(depth).connect(o.frequency); lfo.start();
       eng.w = { o, g: w }; eng.all.push(o, lfo);
     }
@@ -125,9 +147,34 @@ export function radio() {
   if (musicOn) timer = setInterval(() => {
     if (document.hidden) return;
     const n = TUNE[i % TUNE.length];
-    if (i % 16 !== 15) tone(392 * 2 ** (n / 12), .3, 'triangle', .07);
-    if (i % 2 === 0) tone([98, 131, 147, 98][(i >> 3) % 4], .2, 'triangle', .11); else noise(.03, .04, 7000);
+    if (i % 16 !== 15) tone(392 * 2 ** (n / 12), .3, 'triangle', .07, undefined, 0, env);
+    if (i % 2 === 0) tone([98, 131, 147, 98][(i >> 3) % 4], .2, 'triangle', .11, undefined, 0, env); else noise(.03, .04, 7000, 1, 0, env);
     i++;
   }, 230);
   return musicOn;
+}
+
+// ===== 環境音：幾層持續的底噪慢慢起伏，加上偶爾一聲鳥叫、蛙鳴、狗叫 =====
+let bed = null, birdT = 2, frogT = 3, dogT = 20;
+function layer(type, freq, q, slow, deep) { // 濾過的雜訊，音量照 slow（每秒幾次）忽大忽小
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), g = ac.createGain(); s.buffer = nb; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; w.gain.value = 1 - deep; g.gain.value = 0;
+  if (deep) { const l = ac.createOscillator(), d = ac.createGain(); l.frequency.value = slow; d.gain.value = deep; l.connect(d).connect(w.gain); l.start(); }
+  s.connect(f).connect(w).connect(g).connect(env); s.start(0, Math.random()); return g.gain;
+}
+function makeBed() {
+  if (!nb) noise(.01, .001);
+  bed = { town: layer('bandpass', 380, .45, .07, .25), leaf: layer('bandpass', 2600, .5, .13, .45), car: layer('bandpass', 420, .7, 0, 0), sea: layer('lowpass', 620, .4, .11, .5), foam: layer('bandpass', 2400, .5, .11, .5), pump: layer('bandpass', 1300, .8, 3.1, .4) };
+  const g = ac.createGain(), am = ac.createGain(), lfo = ac.createOscillator(), d = ac.createGain(), slow = ac.createOscillator(), e = ac.createGain(), mix = ac.createGain(); // 蟲鳴：高音快速抖動，一陣一陣
+  g.gain.value = 0; am.gain.value = .5; d.gain.value = .5; lfo.type = 'square'; lfo.frequency.value = 23; lfo.connect(d).connect(am.gain); lfo.start(); mix.gain.value = .6; slow.frequency.value = .45; e.gain.value = .4; slow.connect(e).connect(mix.gain); slow.start();
+  for (const [f, v] of [[4150, .6], [4480, .4]]) { const o = ac.createOscillator(), n = ac.createGain(); o.frequency.value = f; n.gain.value = v; o.connect(n).connect(am); o.start(); } am.connect(mix).connect(g).connect(env); bed.bug = g.gain;
+}
+// o：{ on 有沒有在玩, indoor 在車廠裡, night 0~1, sea 0~1 離海多近, farm 0~1 離魚塭多近, car 0~1 旁邊有沒有車經過, dt }
+export function ambient(o) {
+  if (!ac || !env || ac.state !== 'running') return; if (!bed) { if (!o.on) return; makeBed(); }
+  const t = ac.currentTime, out = o.on ? o.indoor ? .4 : 1 : 0, set = (p, v, k = .5) => p.setTargetAtTime(v, t, k), n = o.night;
+  set(bed.town, out * (.5 - n * .26) * (1 - o.sea * .7)); set(bed.leaf, out * (.05 + o.sea * .03)); set(bed.car, out * o.car * .7, .15); set(bed.sea, out * o.sea * 1.1); set(bed.foam, out * o.sea * .18); set(bed.pump, out * o.farm * .22); set(bed.bug, out * n * .07 * (1 - o.sea * .6));
+  if (!o.on) return; const v = out * (o.quiet ? .4 : 1);
+  if (n < .5 && (birdT -= o.dt) < 0) { birdT = 2.5 + Math.random() * 6; const f = 2300 + Math.random() * 1500, c = 2 + Math.random() * 4 | 0, up = Math.random() < .5 ? 1.35 : .76, far = .3 + Math.random() * .7; for (let i = 0; i < c; i++) tone(f * (1 + (i % 2) * .12), .09, 'sine', .1 * v * far, f * up, i * .14, env); }
+  if (n > .5 && (frogT -= o.dt) < 0) { frogT = (o.farm > .2 ? 1 : 4) + Math.random() * 5; const f = 150 + Math.random() * 70, c = 2 + Math.random() * 3 | 0; for (let i = 0; i < c; i++) { tone(f, .13, 'sawtooth', .03 * v, f * 1.25, i * .24, env); noise(.1, .03 * v, 900, 4, i * .24, env); } }
+  if (n > .5 && (dogT -= o.dt) < 0) { dogT = 25 + Math.random() * 40; for (const at of [0, .28, .9]) { tone(430, .12, 'sawtooth', .02 * v, 190, at, env); noise(.1, .03 * v, 700, 2, at, env); } }
 }
