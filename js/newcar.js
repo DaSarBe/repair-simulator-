@@ -1,12 +1,22 @@
 // 半寫實的車（Blender 製作，檔案在 cars/）。套在 buildCar 做的方塊車上：
-// 螺絲、鉸鏈、點選、壞掉的樣子都照舊，只換外觀。零件和輪子五種車共用；車身目前只有「瘋甜 阿踢濕」。載不到就繼續用方塊車。
+// 螺絲、鉸鏈、點選、壞掉的樣子都照舊，只換外觀。可拆的零件五種車共用，車身、輪圈各車自己的。
+// 開店前先載零件、阿踢濕和所有車的遠景版；其他四台在背景一台一台載，載到就把場上的方塊車換掉，載不到就繼續用方塊車。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { onCar } from './car.js';
 
 const loader = new GLTFLoader(), none = () => {}, live = new Set();
 const share = o => { o.dispose = none; return o; }; // 很多台車共用，賣掉一台不能把大家的一起清掉
-let kit = null, shell = null, far = null, extras = null, fine = true;
+let kit = null, extras = null, fine = true;
+const SH = {}; // 每台車：body 車身、hood 引擎蓋、far 遠景、wheel 輪圈、own 車主的東西、cage 雞籠
+// who 車主；pf、pr 前後車牌高度；rail 儀表台相對阿踢濕的 [高, 深度比例]；badge 車尾字 [文字, 副標, x0, x1, y0, y1]
+const SPEC = {
+  sedan: { L: 4.45, who: '小胖' },
+  lux: { L: 4.8, who: '陳董', pf: .425, pr: .785, dash: [.03, 1], badge: ['S', '三百塊', .24, .60, .624, .684] },
+  hatch: { L: 3.75, who: '金花姨', pf: .422, pr: .735, dash: [.02, .778], badge: ['MACHI', '1.2', .24, .56, .84, .895] },
+  suv: { L: 4.4, who: '衝浪教練', pf: .461, pr: .8, dash: [.14, .733], badge: ['C-AWEI', '4x4', .24, .58, .935, .995] },
+  truck: { L: 4.5, who: '阿土伯', pf: .451, pr: .7, dash: [.11, .467], badge: ['終華 零利', '', -.42, .42, .80, .955] },
+};
 
 const vc = (rough, metal) => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: rough, metalness: metal, side: THREE.DoubleSide });
 const VC = { matte: vc(.72, 0), gloss: vc(.18, .05), metal: vc(.3, .8) };
@@ -39,14 +49,26 @@ const SPLIT = { caliper: ['cal', 'alu'], rotor: ['steel'], plugtip: ['tip'], pad
 
 export function loadCars({ touch = false } = {}) {
   fine = !touch;
-  return Promise.all([import('../cars/parts.js'), import('../cars/sedan.js')]).then(async ([p, s]) => {
-    const [ps, ss, fs] = [await read(p.default), await read(s.default), await read(s.far)], K = {}, g = groups(ps, n => n.replace(/_[^_]*$/, ''));
+  return Promise.all([import('../cars/parts.js'), import('../cars/sedan.js'), import('../cars/far.js')]).then(async ([p, s, f]) => {
+    const [ps, ss] = [await read(p.default), await read(s.default)], K = {}, g = groups(ps, n => n.replace(/_[^_]*$/, ''));
     for (const k in g) K[k] = fuse(g[k], SPLIT[k]);
     for (const k of ['tire', 'spokes']) K[k + 'Far'] = lowWheel(k);
-    const b = groups(ss, n => /^hood_/.test(n) ? 'hood' : 'body'), f = groups(fs, () => 'all').all;
-    shell = { body: fuse(b.body, ['paint', 'bay', 'glass', 'lens', 'red', 'amber']), hood: fuse(b.hood, ['paint', 'bay']) }; far = fuse(f, ['paint', 'red', 'amber'], true); extras = makeExtras();
-    kit = K; onCar(dress);
+    SH.sedan = cut(ss); SH.sedan.far = distant(await read(s.far)); for (const id of Object.keys(f)) SH[id] = { far: distant(await read(f[id])) };
+    extras = makeExtras(); kit = K; onCar(dress);
+    rest = ['hatch', 'truck', 'suv', 'lux'].reduce((q, id) => q.then(() => late(id)), Promise.resolve());
   });
+}
+export let rest = null; // 背景載入的進度（測試用）
+const LATE = { hatch: () => import('../cars/hatch.js'), truck: () => import('../cars/truck.js'), suv: () => import('../cars/suv.js'), lux: () => import('../cars/lux.js') };
+async function late(id) {
+  try { Object.assign(SH[id], cut(await read((await LATE[id]()).default))); measure(SH[id], SPEC[id]); } catch (e) { return console.warn('車身載不到，先用簡單版：' + id, e); }
+  for (const c of live) if (fits(c.spec) === id && !c.shell) { body(c, id); if (c.owner) personalize(c, c.owner); if (c.isFar) setFar(c, true); }
+}
+const fits = spec => SPEC[spec.id] && SPEC[spec.id].L === spec.L ? spec.id : null;
+const distant = scene => fuse(groups(scene, () => 'all').all, ['paint', 'red', 'amber'], true);
+function cut(scene) {
+  const g = groups(scene, n => n.match(/^(hood|spokes|own|cage)_/)?.[1] || 'body'), o = { body: fuse(g.body, ['paint', 'bay', 'glass', 'lens', 'red', 'amber']), hood: fuse(g.hood, ['paint', 'bay']) };
+  if (g.spokes) o.wheel = fuse(g.spokes); if (g.own) o.own = fuse(g.own); if (g.cage) o.cage = fuse(g.cage); return o;
 }
 // 遠處的輪子：一個圓柱胎、一片輪圈
 function lowWheel(k) {
@@ -87,24 +109,34 @@ function dress(car) {
   const st = car.wheelSpin; drop(...st.children.slice()); const hold = new THREE.Group(); st.add(hold); for (const k in kit.steer) child(kit.steer[k], VC[k], hold);
   const hands = new THREE.Group(); st.add(hands); hands.visible = false; for (const q of [1, -1]) { const h = new THREE.Group(); h.scale.x = q; hands.add(h); for (const k in kit.hand) child(kit.hand[k], VC[k], h, false); }
   car.hands = hands; car.lo = lo; car.near = [st.parent, car.charm, ...B.wheel.map(b => b.barrel)]; car.farOnly = []; car.setFar = f => setFar(car, f);
-  if (car.spec.body === 'sedan' && car.L === 4.45) body(car);
+  const id = fits(car.spec); if (id) { car.old = shellOf(car); if (SH[id].body) body(car, id); else if (car.spec.farOnly) body(car, id, true); }
   const old = car.dispose; car.dispose = () => { live.delete(car); old(); }; live.add(car);
 }
-function body(car) {
+// 方塊車身的網格（零件、螺絲、輪子、方向盤和貨物以外的）
+function shellOf(car) {
   const keep = new Set(), old = [];
   for (const p of Object.values(car.parts)) { p.group.traverse(o => keep.add(o)); keep.add(p.ghost); keep.add(p.pick); }
-  for (const b of car.bolts) b.mesh.traverse(o => keep.add(o)); for (const z of car.zones) keep.add(z);
+  for (const b of car.bolts) b.mesh.traverse(o => keep.add(o)); for (const z of car.zones) keep.add(z); for (const q of car.cargo) q.traverse(o => keep.add(o));
   for (const w of car.wheels) w.steer.traverse(o => keep.add(o)); car.charm.traverse(o => keep.add(o)); car.wheelSpin.parent.traverse(o => keep.add(o));
-  car.root.traverse(o => { if (o.isMesh && !keep.has(o)) old.push(o); }); drop(...old);
+  car.root.traverse(o => { if (o.isMesh && !keep.has(o)) old.push(o); }); return old;
+}
+function body(car, id, farOnly = false) {
+  const sh = SH[id], far = sh.far; drop(...car.old); car.old = [];
   const c = car.paint[0].color, paint = fine ? new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, metalness: .1, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: .24, metalness: .12, side: THREE.DoubleSide });
-  const bay = new THREE.MeshStandardMaterial({ roughness: .55, side: THREE.DoubleSide }); bay.color.copy(c).multiplyScalar(.8); car.bay = bay; car.paint.push(paint);
+  const bay = new THREE.MeshStandardMaterial({ roughness: .55, side: THREE.DoubleSide }); bay.emissive.set(0x14171a); bay.color.copy(c).multiplyScalar(.8); car.bay = bay; car.paint.push(paint);
   const own = { paint, bay, glass: GLASS, lens: LENS, red: car.brakeMat, amber: car.hazardMat = new THREE.MeshStandardMaterial({ color: 0xf0801c, emissive: 0xff7a00, emissiveIntensity: 0, roughness: .15, side: THREE.DoubleSide }) }; // 雙黃燈（tow.js）直接用 hazardMat car.brakeMat.side = THREE.DoubleSide; car.brakeMat.roughness = .12;
+  if (farOnly) { const F = new THREE.Group(); car.body.add(F); F.visible = false; car.farOnly.push(F); for (const k in far) child(far[k], k === 'paint' ? car.paint[1] : own[k] || FAR, F); return; }
   const S = new THREE.Group(), H = new THREE.Group(), F = new THREE.Group(); H.position.copy(car.hood.position).negate(); car.hood.add(H); car.body.add(S, F); F.visible = false;
-  for (const k in shell.body) child(shell.body[k], own[k] || VC[k], S, !/glass|lens/.test(k)); for (const k in shell.hood) child(shell.hood[k], own[k] || VC[k], H);
+  for (const k in sh.body) child(sh.body[k], own[k] || VC[k], S, !/glass|lens/.test(k)); for (const k in sh.hood) child(sh.hood[k], own[k] || VC[k], H);
   for (const k in far) child(far[k], k === 'paint' ? car.paint[1] : own[k] || FAR, F);
-  signs(car, car.body, S); car.near.push(S, H); car.farOnly.push(F); car.shell = S;
+  signs(car, car.body, S, sh, SPEC[id]); car.near.push(S, H); car.farOnly.push(F); car.shell = S;
+  if (sh.wheel) for (const b of car.bits.wheel) { // 換上這台車自己的輪圈
+    for (const q of b.ring.children.slice()) if (q.name) q.removeFromParent();
+    Object.keys(sh.wheel).forEach((k, i) => { if (i) child(sh.wheel[k], VC[k], b.ring).name = k; else { b.ring.geometry = sh.wheel[k]; b.ring.material = VC[k]; } });
+  }
+  if (car.cargo.length && sh.cage) { const q = new THREE.Group(); car.body.add(q); for (const k in sh.cage) child(sh.cage[k], VC[k], q); car.cargo.forEach((c, i) => c.position.set((i % 2 - .5) * .56, .712, .68 + Math.floor(i / 2) * .52)); }
   // 開車撞到：先擦傷，再來車牌歪掉
-  const scars = extras.hurt.map(g => { if (!g) return null; const m = child(g, extras.scarM, S, false); m.visible = false; return m; });
+  const scars = (sh.hurt || extras.hurt).map(g => { if (!g) return null; const m = child(g, extras.scarM, S, false); m.visible = false; return m; });
   car.hurt = d => { scars.forEach((m, i) => { if (m) m.visible = d > (i ? 35 : 15); }); for (const p of car.plates) p.rotation.z = d > 60 ? -.3 : d > 35 ? .1 : 0; };
 }
 
@@ -122,24 +154,44 @@ function insides() {
   const radio = share(tex(384, 128, (g, w, h) => { g.fillStyle = '#111416'; g.fillRect(0, 0, w, h); g.fillStyle = '#12302a'; g.fillRect(84, 16, 216, 46); g.fillStyle = '#5ff0b0'; g.font = '700 34px Arial'; g.textAlign = 'center'; g.fillText('FM 97.1', 192, 51); g.fillStyle = '#2f353a'; for (let i = 0; i < 6; i++) g.fillRect(86 + i * 36, 78, 30, 30); for (const x of [44, 340]) { g.beginPath(); g.arc(x, 64, 25, 0, 7); g.fill(); } }));
   return { badge: new THREE.MeshStandardMaterial({ map: badge, transparent: true, metalness: .7, roughness: .3 }), dial: glow(dial), radio: glow(radio), back: new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: .7 }) };
 }
-function signs(car, always, S) {
+// 字牌：貼在車尾鈑金上，跟著曲面走。發財車是後擋板的白漆大字
+function badgeOf([a, b, x0, x1, y0, y1], stick) {
+  const zh = !b, W = zh ? 1024 : 640, t = share(tex(W, Math.round(W * (y1 - y0) / (x1 - x0)), (g, w, h) => {
+    g.textBaseline = 'middle'; if (zh) { g.fillStyle = '#f4f1e6'; g.textAlign = 'center'; g.font = `900 ${h * .8 | 0}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; g.fillText(a, w / 2, h * .54, w - 20); return; }
+    g.fillStyle = '#e6ebee'; g.strokeStyle = 'rgba(12,14,16,.85)'; g.lineWidth = h * .09; g.lineJoin = 'round'; const put = (...a) => { g.strokeText(...a); g.fillText(...a); }; g.font = `italic 800 ${h * .86 | 0}px Arial,"Noto Sans TC",sans-serif`; put(a, 8, h * .54); const q = g.measureText(a).width + h * .4; g.font = `italic 800 ${h * .66 | 0}px Arial,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; put(b, q, h * .6, w - q - 8);
+  }));
+  const geo = stick(x0, x1, y0, y1, new THREE.Vector3(0, 0, -1), 10, 3); return geo && { geo, mat: new THREE.MeshStandardMaterial({ map: t, transparent: true, metalness: 0, roughness: zh ? .7 : .35, side: THREE.DoubleSide }) };
+}
+// 車牌要貼多遠、撞傷貼哪裡：對著這台車的車頭車尾打射線量出來
+function measure(sh, sp) {
+  const { stick, out } = sticker(sh); sh.plate = [out(sp.pf, -1), out(sp.pr, 1)]; sh.badge = badgeOf(sp.badge, stick);
+  const n = new THREE.Vector3(0, 0, 1), y = sp.pf; sh.hurt = [stick(-.72, -.40, y - .05, y + .13, n, 8, 5), stick(.30, .70, y - .06, y + .14, n, 8, 5)];
+}
+function signs(car, always, S, sh, sp) {
   inside ??= insides();
   const pm = new THREE.MeshStandardMaterial({ roughness: .45, metalness: .1, map: tex(512, 192, (g, w, h) => { g.fillStyle = '#f7f7f3'; g.fillRect(0, 0, w, h); g.strokeStyle = '#23262a'; g.lineWidth = 8; g.beginPath(); g.roundRect(9, 9, w - 18, h - 18, 18); g.stroke(); g.fillStyle = '#17191c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 118px "Arial Narrow","Liberation Sans Narrow",Arial,sans-serif'; g.fillText(car.spec.plate, w / 2, h / 2 + 8, w - 60); for (const x of [120, w - 120]) { g.beginPath(); g.arc(x, 26, 8, 0, 7); g.fillStyle = '#8d9398'; g.fill(); } }) });
   const flat = (w, h, m, x, y, z, rx, ry, parent) => { const p = child(new THREE.PlaneGeometry(w, h), m, parent, false); p.position.set(x, y, z); p.rotation.set(rx, ry, 0, 'YXZ'); return p; };
   car.plates = [];
-  for (const [y, z, ry, rx, d] of [[.415, car.zf - .008, Math.PI, 0, -1], [.735, car.L / 2 - .058, 0, -.04, 1]]) { const p = flat(.37, .139, pm, 0, y, z + d * .011, rx, ry, always), b = child(new THREE.BoxGeometry(.39, .155, .02), inside.back, S); b.position.set(0, y, z); b.rotation.set(rx, ry, 0, 'YXZ'); if (d < 0) car.plates.push(p, b); }
-  flat(.26, .049, inside.badge, .27, .872, car.L / 2 - .064, -.12, 0, S); flat(.36, .135, inside.dial, car.eye.x, .925, car.zc + .437, -.22, 0, S); flat(.2, .066, inside.radio, 0, .747, car.zc + .494, 0, 0, S);
+  for (const [y, z, ry, rx, d] of sh.plate ? [[sp.pf, sh.plate[0] - .009, Math.PI, 0, -1], [sp.pr, sh.plate[1] + .009, 0, 0, 1]] : [[.415, car.zf - .008, Math.PI, 0, -1], [.735, car.L / 2 - .058, 0, -.04, 1]]) { const p = flat(.37, .139, pm, 0, y, z + d * .011, rx, ry, always), b = child(new THREE.BoxGeometry(.39, .155, .02), inside.back, S); b.position.set(0, y, z); b.rotation.set(rx, ry, 0, 'YXZ'); if (d < 0) car.plates.push(p, b); }
+  const [up, k] = sp.dash || [0, 1], dy = sp.dash ? car.eye.y - .265 : .925; if (sh.badge) child(sh.badge.geo, sh.badge.mat, sp.badge[1] ? S : always, false); else if (!sh.plate) flat(.26, .049, inside.badge, .27, .872, car.L / 2 - .064, -.12, 0, S);
+  flat(.36, .135, inside.dial, car.eye.x, dy, car.zc + .437 * k + (k < 1 ? .012 : 0), -.22, 0, S); flat(.2, .066, inside.radio, 0, .747 + up, car.zc + .494 * k + (k < 1 ? .004 : 0), 0, 0, S);
 }
 
-// ===== 車主的生活痕跡（目前只有小胖）=====
-function makeExtras() {
-  // 貼著車身曲面的貼紙：從後面打格子射線，落在哪就貼在哪
+// 貼著車身曲面的貼紙：從後面打格子射線，落在哪就貼在哪
+function sticker(shell) {
   const ms = ['paint', 'matte', 'gloss', 'glass', 'red', 'amber', 'lens'].filter(k => shell.body[k]).map(k => new THREE.Mesh(shell.body[k], new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))), ray = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3();
   const stick = (x0, x1, y0, y1, dir, nx, ny) => {
     const g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position; d.copy(dir).normalize(); let ok = 0;
     for (let i = 0; i < p.count; i++) { const x = x0 + (p.getX(i) + .5) * (x1 - x0), y = y0 + (p.getY(i) + .5) * (y1 - y0); o.set(x, y, -d.z * 2.1).addScaledVector(d, -.8); ray.set(o, d); const h = ray.intersectObjects(ms)[0]; if (h) { ok++; h.point.addScaledVector(d, -.004); p.setXYZ(i, h.point.x, h.point.y, h.point.z); } else p.setXYZ(i, x, y, -d.z * 2.1); }
     g.computeVertexNormals(); return ok === p.count ? share(g) : null;
   };
+  const out = (y, side) => { let z = null; for (const x of [-.18, 0, .18]) for (const q of [-.07, 0, .07]) { ray.set(o.set(x, y + q, side * 3), d.set(0, 0, -side)); const h = ray.intersectObjects(ms)[0]; if (h && (z === null || h.point.z * side > z * side)) z = h.point.z; } return z; };
+  return { stick, out };
+}
+
+// ===== 小胖的生活痕跡（其他車主的在各車的模型裡）=====
+function makeExtras() {
+  const { stick } = sticker(SH.sedan);
   const back = new THREE.Vector3(0, 0, -1), nose = new THREE.Vector3(0, 0, 1);
   const sign = share(tex(384, 200, (g, w, h) => { g.fillStyle = '#ffd83a'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 26); g.fill(); g.strokeStyle = '#17191c'; g.lineWidth = 9; g.beginPath(); g.roundRect(15, 15, w - 30, h - 30, 18); g.stroke(); g.fillStyle = '#17191c'; g.textAlign = 'center'; g.font = '900 78px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('新手駕駛', w / 2, 100, w - 56); g.fillStyle = '#c4261d'; g.font = '800 38px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('第十三年，請多包涵', w / 2, 156, w - 56); }));
   const scar = share(tex(512, 256, (g, w, h) => { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; g.lineCap = 'round'; for (let i = 0; i < 46; i++) { const x = 40 + r() * 330, y = 50 + r() * 150, l = 40 + r() * 120; g.strokeStyle = ['rgba(40,42,45,.75)', 'rgba(120,122,124,.7)', 'rgba(70,72,75,.6)', 'rgba(240,195,40,.55)'][i % 4]; g.lineWidth = 1 + r() * 4.5; g.beginPath(); g.moveTo(x, y); g.lineTo(Math.min(w - 12, x + l), y + (r() - .4) * 22); g.stroke(); } }));
@@ -157,7 +209,9 @@ function makeExtras() {
   E.box = pack(old); E.birdBody = pack(E.birdBody); E.birdHead = pack(E.birdHead); return E;
 }
 export function personalize(car, who) {
-  if (!car.shell || who !== '小胖' || car.toy) return; const g = new THREE.Group(); car.body.add(g); car.near.push(g);
+  car.owner = who; const id = fits(car.spec); if (!car.shell || !id || who !== SPEC[id].who || car.mine) return; const g = car.mine = new THREE.Group(); car.body.add(g);
+  if (id !== 'sedan') { const o = SH[id].own; for (const k in o) child(o[k], VC[k], g); if (id === 'lux' || id === 'hatch') car.near.push(g); return; } // 車外看得到的（衝浪板、鳳梨）遠遠也要在
+  car.near.push(g);
   const b = child(extras.box, VC.matte, g, false); b.position.set(.36, .922, car.zc + .24); b.rotation.y = -.25;
   const t = new THREE.Group(); t.position.set(.03, .922, car.zc + .27); t.rotation.y = -.35; g.add(t); child(extras.birdBody, VC.matte, t, false); const h = child(extras.birdHead, VC.matte, t, false); h.position.y = .062; car.toy = h;
   if (extras.sign) child(extras.sign, extras.signM, g, false); if (extras.scar) child(extras.scar, extras.scarM, g, false);

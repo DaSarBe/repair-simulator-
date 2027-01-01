@@ -132,7 +132,7 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
   const paintMat = c => paints[c] ||= std(c, .25, .15, { side: THREE.DoubleSide });
   function template(body, mask) {
     const key = body + ':' + mask; if (tpl[key]) return tpl[key];
-    const src = cars.find(c => c.body === body) || cars[0], car = buildCar({ ...src, color: 0xff00ff, cage: false }); if (car.setFar) car.setFar(true);
+    const src = cars.find(c => c.body === body) || cars[0], car = buildCar({ ...src, color: 0xff00ff, cage: false, farOnly: true }); if (car.setFar) car.setFar(true);
     const skip = new Set(), drop = o => o.traverse(m => skip.add(m));
     for (const p of Object.values(car.parts)) {
       const w = p.kind === 'tire' ? +p.id.slice(5) : p.kind === 'brake' ? +p.id.slice(5) : -1;

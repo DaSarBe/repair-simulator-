@@ -5,7 +5,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const BODY = {
   sedan: { hood: 1.15, hoodF: .74, hoodY: .9, belt: .93, roof: 1.44, r: .31, rf: .6, rr: 1.2, br: .6, tail: .93, rad: .235 }, // rad：水箱離車頭多遠，太前面會被車頭擋住鎖不到
-  lux:   { hood: 1.3, hoodF: .78, hoodY: .94, belt: .96, roof: 1.46, r: .34, rf: .62, rr: 1.3, br: .65, tail: .95 },
+  lux:   { hood: 1.3, hoodF: .78, hoodY: .94, belt: .96, roof: 1.46, r: .34, rf: .62, rr: 1.3, br: .65, tail: .95, rad: .245 },
   hatch: { hood: .98, hoodF: .76, hoodY: .92, belt: .95, roof: 1.5, r: .29, rf: .5, rr: .4, br: .1, tail: .93 },
   suv:   { hood: 1.12, hoodF: .92, hoodY: 1.04, belt: 1.07, roof: 1.68, r: .37, rf: .48, rr: .32, br: .08, tail: 1.05 },
   truck: { hood: .98, hoodF: .84, hoodY: 1.02, belt: 1.04, roof: 1.7, r: .31, rf: .36, cab: 1.3, tail: 1.0 },

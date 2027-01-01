@@ -168,7 +168,7 @@ const SCRIPT = [
 ];
 const busyNames = () => [...G.jobs.filter(Boolean), ...spots].map(j => j.p.name);
 function putCat(j) { j.cat = makeCat(); j.cat.position.set(0, j.car.spec.body === 'suv' ? .98 : .86, j.car.zc - .42); j.cat.rotation.y = Math.PI / 2; j.cat.visible = false; j.car.body.add(j.cat); }
-const carFor = p => { const id = p.name === '陳董' ? 'lux' : p.name === '阿土伯' ? 'truck' : p.name === '小胖' ? 'sedan' : pick(['sedan', 'hatch', 'suv']); return CARS.find(c => c.id === id); };
+const carFor = p => { const id = p.name === '陳董' ? 'lux' : p.name === '阿土伯' ? 'truck' : p.name === '小胖' ? 'sedan' : p.name === '金花姨' ? 'hatch' : p.name === '衝浪教練' ? 'suv' : pick(['sedan', 'hatch', 'suv']); return CARS.find(c => c.id === id); };
 function makeJob(p, spec, ks, wait) {
   const car = buildCar(spec), faults = ks.map(k => k === 'tire' ? 'wheel' + Math.floor(Math.random() * 4) : k === 'brake' ? 'brake' + Math.floor(Math.random() * 2) : k === 'plug' ? 'plug' + Math.floor(Math.random() * 4) : k);
   personalize(car, p.name); faults.forEach(id => car.parts[id].setBad(true)); const man = wear(makePerson(p), p.name), pmax = (240 + ks.length * 80) * (G.up.tea ? 1.5 : 1); man.g.visible = false; scene.add(car.root, man.g);
