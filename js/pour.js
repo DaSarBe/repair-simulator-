@@ -22,7 +22,7 @@ export function makePour({ sfx, toast, onDone, onSpill, name = '冷卻水' }) {
     tick(dt) {
       if (!on || !hold) return;
       if (mess > 0) { mess = Math.max(0, mess - dt / WIPE); if ((tick -= dt) < 0) { tick = .18; sfx.rustle(); } if (!mess) { hold = false; toast('擦乾淨了，這次手穩一點'); } return draw(); }
-      level = Math.min(1, level + dt * SPEED); if ((tick -= dt) < 0) { tick = .22; sfx.spray(); }
+      level = Math.min(1, level + dt * SPEED); if ((tick -= dt) < 0) { tick = .22; sfx.pour(); }
       if (level > HIGH) { mess = 1; hold = false; level = .25; sfx.splash(); onSpill(); toast(`噗啾——！${name}噴得你滿臉都是。先擦乾淨`, 3.5); }
       draw();
     },

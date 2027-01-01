@@ -1,4 +1,4 @@
-// 全部音效都用程式合成，不需要素材檔
+// 動作、狀況和環境音用真實錄音（snd/，見檔頭出處）；還沒載到、載不到，或沒有合適錄音的，用程式合成
 let ac, master, fx, env, eng, musicOn = false, timer;
 const SKEY = 'fix-anything-sound', VOL = [0, .35, .7, 1]; export const VOLS = ['關', '小', '中', '大']; // 音效（動作、引擎）和環境音（街上、蟲鳴、海浪、收音機）分開調
 const pref = { mute: false, fx: 3, env: 2, always: false }; try { const o = JSON.parse(localStorage.getItem(SKEY)); if (o) { pref.mute = o.mute === true; pref.always = o.always === true; for (const k of ['fx', 'env']) if (VOL[o[k]] != null) pref[k] = o[k]; } } catch {}
@@ -14,7 +14,7 @@ export function init() {
   fx = ac.createGain(); fx.gain.value = VOL[pref.fx]; fx.connect(master); env = ac.createGain(); env.gain.value = VOL[pref.env]; env.connect(master);
   // 接電話、切到別的 App 再回來，手機會把聲音停掉：碰一下畫面就接回來
   for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend?.().catch(() => {}) : wake()); wake();
+  document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend?.().catch(() => {}) : wake()); wake(); decode();
 }
 function wake() { if (ac && ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); }
 const keep = () => { try { localStorage.setItem(SKEY, JSON.stringify(pref)); } catch {} };
@@ -26,6 +26,34 @@ function tone(f, d, type = 'square', v = .15, f2 = f, at = 0, to = fx) {
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d);
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
   o.connect(g).connect(to); o.start(t); o.stop(t + d);
+}
+// ===== 真實錄音 =====
+let files = null; const clips = {}, busyT = {}, held = {};
+export const clipsReady = () => Object.keys(clips);
+// 標題畫面先下載，按開始（有聲音權限）才解碼
+export const preload = () => files ||= ['env', 'fx'].map(n => import(`../snd/${n}.js`).then(m => m.default).catch(() => null));
+async function decode() {
+  const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer; let low = null; try { low = new OfflineAudioContext(1, 1, 24000); } catch {} // 用 24000Hz 解碼，記憶體只要一半
+  for (const p of preload()) await Promise.all(Object.entries(await p || {}).map(async ([k, c]) => { try {
+    if (c.p) { const a = new Int16Array(bytes(c.p)), b = ac.createBuffer(1, a.length, 24000), d = b.getChannelData(0); for (let i = 0; i < a.length; i++) d[i] = a[i] / 32768; clips[k] = { b, s: c.s.map(([o, n]) => [o / 24000, n / 24000]), last: -1 }; return; }
+    const go = (x, buf) => new Promise((ok, no) => { const r = x.decodeAudioData(buf, ok, no); r?.catch?.(no); });
+    clips[k] = { b: await (low ? go(low, bytes(c.m)).catch(() => go(ac, bytes(c.m))) : go(ac, bytes(c.m))), l: c.l };
+  } catch {} }));
+  files = [];
+}
+function voice(c, v, rate, to) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = c.b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(to); s.onended = () => g.disconnect(); return { s, g }; }
+// 播一次。v 音量、vary 高低音隨機變化、gap 幾秒內不重播、at 幾秒後；沒有錄音就回傳 false
+function play(k, { v = .5, vary = 0, gap = .04, at = 0, rate = 1, to = fx } = {}) {
+  const c = clips[k]; if (!ac || !c) return false; const t = ac.currentTime; if (t < (busyT[k] || 0)) return true; busyT[k] = t + gap;
+  const { s } = voice(c, v, rate * (1 + (Math.random() * 2 - 1) * vary), to); if (!c.s) { s.start(t + at); return true; }
+  let i = Math.random() * c.s.length | 0; if (i === c.last) i = (i + 1) % c.s.length; c.last = i; s.start(t + at, ...c.s[i]); return true; // 同一段不連續出現兩次
+}
+// 一直按著的動作：每次呼叫就延長一點，停下來就淡掉
+function hold(k, v, len = .24) {
+  const c = clips[k]; if (!ac || !c) return false; const t = ac.currentTime; let h = held[k];
+  if (!h) { h = held[k] = voice(c, v, 1, fx); h.s.loop = true; [h.s.loopStart, h.s.loopEnd] = c.l; h.s.start(t, c.l[0] + Math.random() * (c.l[1] - c.l[0])); h.t0 = t; }
+  const d = Math.max(len, .4 - (t - h.t0)); h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(v, t); h.g.gain.setTargetAtTime(0, t + d, .03);
+  clearTimeout(h.timer); h.timer = setTimeout(() => { if (held[k] === h) delete held[k]; try { h.s.stop(); } catch {} }, (d + .2) * 1000); return true;
 }
 let nb;
 function noise(d, v = .2, freq = 1500, q = 1, at = 0, to = fx) {
@@ -71,6 +99,7 @@ export const sfx = {
   squeal: () => { tone(2100, .5, 'sawtooth', .05, 1700); tone(2140, .5, 'square', .03, 1750); },
   crank: () => { for (let i = 0; i < 5; i++) tone(75, .1, 'sawtooth', .2, 55, i * .15); },
   talk: () => { for (let i = 0; i < 5; i++) tone(170 + Math.random() * 170, .05, 'triangle', .1, 200, i * .06); },
+  pour: () => { noise(.2, .14, 6000, .8); noise(.16, .06, 2600, 1.5); }, // 倒冷卻水
   spray: () => { noise(.2, .14, 6000, .8); noise(.16, .06, 2600, 1.5); },
   bark: () => { for (const at of [0, .2]) { tone(520, .11, 'sawtooth', .2, 190, at); noise(.08, .25, 900, 2, at); } },
   whistle: () => { for (const [at, d] of [[0, .14], [.2, .5]]) for (let t = 0; t < d; t += .04) tone(t / .04 % 2 < 1 ? 2900 : 2650, .05, 'triangle', .09, 2800, at + t); },
@@ -93,18 +122,28 @@ export const sfx = {
   screech: k => screech(k),
   fanfare: () => { [[523, 0], [659, .1], [784, .2], [1047, .32]].forEach(([f, at], i) => tone(f, i === 3 ? .45 : .12, 'square', .09, f, at)); tone(784, .45, 'triangle', .14, 784, .32); },
 };
+// 有錄音的換成錄音，載不到就照舊用合成的
+const REAL = { clank: { v: .32, vary: .05 }, lift: { v: .5, gap: .6 }, hiss: { v: .24, gap: .5 }, crank: { v: .34, gap: 1.1 }, doorOpen: { v: .3 }, doorShut: { v: .5 }, horn: { v: .24, gap: .3 }, crash: { v: .7, vary: .06, gap: .15 }, coin: { v: .26, gap: .2 }, sad: { v: .36, gap: 1 }, slap: { v: .6, vary: .06 }, clang: { v: .5, vary: .08 }, meow: { v: .22, vary: .06, gap: .3 }, siren: { v: .3, gap: 3 } };
+for (const [k, o] of Object.entries(REAL)) { const old = sfx[k]; sfx[k] = () => play(k, o) || old(); }
+for (const [k, clip, v] of [['ratchet', 'bolt', .24], ['gun', 'gun', .26], ['spray', 'spray', .2]]) { const old = sfx[k]; sfx[k] = () => hold(clip, v) || old(); }
+{ const old = sfx.step; sfx.step = (ground, k = 1) => play(ground === 'floor' ? 'stepFloor' : ground === 'grass' ? 'stepGrass' : 'stepRoad', { v: .13 * k, vary: .06 }) || old(ground, k); }
+{ const old = sfx.bark; sfx.bark = () => play('dog', { v: .35, vary: .05, gap: 2.5 }) || old(); }
+sfx.start = () => play('start', { v: .32, gap: 1, at: .25 }) || sfx.crank(); // 發動成功
+// 早上開店拉鐵捲門。遊戲剛開始時檔案可能還在解碼，等它一下
+sfx.shutter = (wait = 12) => { if (ac && !play('shutter', { v: .4, gap: 5 }) && wait) setTimeout(() => sfx.shutter(wait - 1), 250); };
 // 輪胎尖叫：持續音，k 0~1
 let sk = null;
 export function screech(k) {
   if (!ac) return; const t = ac.currentTime;
   if (!sk) {
     if (!(k > 0)) return;
+    if (clips.screech) { const c = clips.screech, h = voice(c, .0001, 1, fx); h.s.loop = true; [h.s.loopStart, h.s.loopEnd] = c.l; h.s.start(t, c.l[0] + Math.random()); sk = { g: h.g, all: [h.s], v: .2 }; } else {
     const g = ac.createGain(), f = ac.createBiquadFilter(), w = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain();
     g.gain.value = .0001; g.connect(fx); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 3; f.connect(g); w.gain.value = .35; w.connect(f);
     const a = osc('sawtooth', w), b = osc('square', w); a.frequency.value = 870; b.frequency.value = 912; lfo.frequency.value = 17; depth.gain.value = 38; lfo.connect(depth); depth.connect(a.frequency); depth.connect(b.frequency); lfo.start();
-    sk = { g, all: [a, b, lfo] };
+    sk = { g, all: [a, b, lfo], v: .16 }; }
   }
-  sk.g.gain.setTargetAtTime(k > 0 ? Math.min(1, k) * .16 : .0001, t, .05);
+  sk.g.gain.setTargetAtTime(k > 0 ? Math.min(1, k) * sk.v : .0001, t, .05);
   if (!(k > 0)) { const s = sk; sk = null; s.all.forEach(o => o.stop(t + .25)); setTimeout(() => s.g.disconnect(), 400); }
 }
 // 改裝排氣管的聲音：null | 'cannon' | 'twin' | 'whistle'
@@ -159,7 +198,9 @@ export function radio() {
 }
 
 // ===== 環境音：幾層持續的底噪慢慢起伏，加上偶爾一聲鳥叫、蛙鳴、狗叫 =====
-let bed = null, birdT = 2, frogT = 3, dogT = 20;
+let bed = null, birdT = 2, frogT = 3, dogT = 20, passT = 0, wasCar = 0, templeT = 1, bapuT = -1;
+// 錄音的底噪：同一段用兩種速度疊著放，聽不出在重複
+function real(k) { const c = clips[k]; if (!c) return null; const g = ac.createGain(); g.gain.value = 0; g.connect(env); for (const r of [1, .87]) { const h = voice(c, .6, r, g); h.s.loop = true; [h.s.loopStart, h.s.loopEnd] = c.l; h.s.start(0, c.l[0] + Math.random() * 2); } return g.gain; }
 function layer(type, freq, q, slow, deep) { // 濾過的雜訊，音量照 slow（每秒幾次）忽大忽小
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), g = ac.createGain(); s.buffer = nb; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; w.gain.value = 1 - deep; g.gain.value = 0;
   if (deep) { const l = ac.createOscillator(), d = ac.createGain(); l.frequency.value = slow; d.gain.value = deep; l.connect(d).connect(w.gain); l.start(); }
@@ -172,13 +213,27 @@ function makeBed() {
   g.gain.value = 0; am.gain.value = .5; d.gain.value = .5; lfo.type = 'square'; lfo.frequency.value = 23; lfo.connect(d).connect(am.gain); lfo.start(); mix.gain.value = .6; slow.frequency.value = .45; e.gain.value = .4; slow.connect(e).connect(mix.gain); slow.start();
   for (const [f, v] of [[4150, .6], [4480, .4]]) { const o = ac.createOscillator(), n = ac.createGain(); o.frequency.value = f; n.gain.value = v; o.connect(n).connect(am); o.start(); } am.connect(mix).connect(g).connect(env); bed.bug = g.gain;
 }
-// o：{ on 有沒有在玩, indoor 在車廠裡, night 0~1, sea 0~1 離海多近, farm 0~1 離魚塭多近, car 0~1 旁邊有沒有車經過, dt }
+// o：{ hour 幾點, temple 0~1 離廟多近, sc 經過的是不是機車, on 有沒有在玩, indoor 在車廠裡, night 0~1, sea 0~1 離海多近, farm 0~1 離魚塭多近, car 0~1 旁邊有沒有車經過, dt }
 export function ambient(o) {
   if (!ac || !env || ac.state !== 'running') return; if (!bed) { if (!o.on) return; makeBed(); }
   const t = ac.currentTime, out = o.on ? o.indoor ? .4 : 1 : 0, set = (p, v, k = .5) => p.setTargetAtTime(v, t, k), n = o.night;
-  set(bed.town, out * (.5 - n * .26) * (1 - o.sea * .7)); set(bed.leaf, out * (.05 + o.sea * .03)); set(bed.car, out * o.car * .7, .15); set(bed.sea, out * o.sea * 1.1); set(bed.foam, out * o.sea * .18); set(bed.pump, out * o.farm * .22); set(bed.bug, out * n * .07 * (1 - o.sea * .6));
-  if (!o.on) return; const v = out * (o.quiet ? .4 : 1);
-  if (n < .5 && (birdT -= o.dt) < 0) { birdT = 2.5 + Math.random() * 6; const f = 2300 + Math.random() * 1500, c = 2 + Math.random() * 4 | 0, up = Math.random() < .5 ? 1.35 : .76, far = .3 + Math.random() * .7; for (let i = 0; i < c; i++) tone(f * (1 + (i % 2) * .12), .09, 'sine', .1 * v * far, f * up, i * .14, env); }
-  if (n > .5 && (frogT -= o.dt) < 0) { frogT = (o.farm > .2 ? 1 : 4) + Math.random() * 5; const f = 150 + Math.random() * 70, c = 2 + Math.random() * 3 | 0; for (let i = 0; i < c; i++) { tone(f, .13, 'sawtooth', .03 * v, f * 1.25, i * .24, env); noise(.1, .03 * v, 900, 4, i * .24, env); } }
-  if (n > .5 && (dogT -= o.dt) < 0) { dogT = 25 + Math.random() * 40; for (const at of [0, .28, .9]) { tone(430, .12, 'sawtooth', .02 * v, 190, at, env); noise(.1, .03 * v, 700, 2, at, env); } }
+  for (const k of ['cricket', 'sea', 'pond']) bed['r' + k] ||= real(k);
+  const on = (k, v) => bed['r' + k] && set(bed['r' + k], v), R = clips;
+  set(bed.town, out * (R.bird ? .34 : .5) * (1 - n * .5) * (1 - o.sea * .7)); set(bed.leaf, out * (.05 + o.sea * .03)); set(bed.car, out * o.car * (R.car ? .25 : .7), .15); set(bed.sea, out * o.sea * (R.sea ? .4 : 1.1)); set(bed.foam, out * o.sea * (R.sea ? .03 : .18)); set(bed.pump, out * o.farm * (R.pond ? 0 : .22)); set(bed.bug, R.cricket ? 0 : out * n * .07 * (1 - o.sea * .6));
+  on('cricket', out * n * .1 * (1 - o.sea * .6)); on('sea', out * o.sea * .5); on('pond', out * o.farm * .35);
+  passT -= o.dt; const near = o.car > .12 && wasCar <= .12; wasCar = o.car; if (!o.on) return;
+  const v = out * (o.quiet ? .4 : 1), say = (k, vol, vary = .06) => play(k, { v: vol * v, vary, to: env });
+  if (near && passT < 0 && say(o.sc ? 'scooter' : 'car', .4)) passT = 4;
+  if (n < .5 && (birdT -= o.dt) < 0) {
+    if (say('bird', .05 + Math.random() * .07, .05)) birdT = 8 + Math.random() * 14;
+    else { birdT = 2.5 + Math.random() * 6; const f = 2300 + Math.random() * 1500, c = 2 + Math.random() * 4 | 0, up = Math.random() < .5 ? 1.35 : .76, far = .3 + Math.random() * .7; for (let i = 0; i < c; i++) tone(f * (1 + (i % 2) * .12), .09, 'sine', .1 * v * far, f * up, i * .14, env); }
+  }
+  if (n > .5 && (frogT -= o.dt) < 0) {
+    const close = o.farm > .2; if (say('frog', close ? .2 : .07, .08)) frogT = (close ? 3.2 : 6) + Math.random() * 6;
+    else { frogT = (close ? 1 : 4) + Math.random() * 5; const f = 150 + Math.random() * 70, c = 2 + Math.random() * 3 | 0; for (let i = 0; i < c; i++) { tone(f, .13, 'sawtooth', .03 * v, f * 1.25, i * .24, env); noise(.1, .03 * v, 900, 4, i * .24, env); } }
+  }
+  if (n > .5 && (dogT -= o.dt) < 0) { dogT = 25 + Math.random() * 40; if (!say('dog', .1)) for (const at of [0, .28, .9]) { tone(430, .12, 'sawtooth', .02 * v, 190, at, env); noise(.1, .03 * v, 700, 2, at, env); } }
+  // 台灣味：廟口的鑼鼓走近才聽得到；叭噗車一個下午經過一次
+  if (o.temple > .05 && o.hour > 8 && o.hour < 21 && (templeT -= o.dt) < 0) { templeT = 14 + Math.random() * 16; say('temple', .35 * o.temple, .02); }
+  if (o.hour < 13) bapuT = -1; else if (o.hour < 17 && !o.sea) { if (bapuT === -1) bapuT = 5 + Math.random() * 150; else if (bapuT > 0 && (bapuT -= o.dt) <= 0) { bapuT = 0; say('bapu', .4, 0); } }
 }

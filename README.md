@@ -34,7 +34,7 @@ python3 -m http.server 8000
 
 口碑在 `js/rep.js`，罰款和風聲在 `js/law.js`，叫料到貨在 `js/orders.js`，聯賽在 `js/league.js`，稀有車和獎牌在 `js/goals.js`。
 
-聲音全部由 `js/audio.js` 用程式合成，不用下載音檔；手機「設定」可以分開調音效和環境音。
+動作、狀況和環境的聲音用真實感的短音檔，放在 `snd/`，剪自 [CASPER 音效庫](https://www.casper.tw/sound-effects/zh-tw/)（請依原站授權使用，不要把這些檔案另外包成音效包）；引擎、按鍵和其他聲音由 `js/audio.js` 用程式合成，音檔載不到時也會全部改用合成的。手機「設定」可以分開調音效和環境音。
 
 ## 操作
 

@@ -634,7 +634,7 @@ function targets() { const d = drive; if (d && (d.link || d.hot)) return [{ D: H
 function setNav() { const l = targets(), t = dest && drive && !drive.link && !drive.hot ? dest : l[nav % l.length]; if (drive && drive.free) { drive.D = t && t.D; drive.dname = t ? t.name : '自由行駛'; ring.visible = !!t; if (t) ring.position.set(t.D.stop.x, .05, t.D.stop.z); drive.rt = 0; } }
 function newDrive(car, over) { return { car, v: 0, yaw: car.root.rotation.y, steer: 0, look: 0, lookP: 0, t: 0, par: 1e9, dist: 0, heat: 0, stall: 0, worst: null, off: false, shake: 0, r: { len: 0, pts: [] }, rt: 0, wob: [0, 0, 0, 0], brake: 1, flat: [], plug: false, leak: false, air: false, batt: 0, pop: 2, ...over }; }
 function freeDrive() {
-  drive = newDrive(tow, { free: true, j: { damage: 0, birds: 0 }, link: null }); nav = 0; setNav(); sfx.doorShut(); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true); night.headlights(tow.root, tow.zf); lock();
+  drive = newDrive(tow, { free: true, j: { damage: 0, birds: 0 }, link: null }); nav = 0; setNav(); sfx.doorShut(); sfx.start(); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true); night.headlights(tow.root, tow.zf); lock();
   toast(touch ? '左邊搖桿轉彎，右邊踩油門' : 'W 油門、S 煞車、A D 轉彎，N 換目的地', 4);
 }
 function exitDrive(x, z, yaw) { const c = drive.car.root; if (drive.own) { G.own.at = [c.position.x, c.position.z, drive.yaw]; drive.car.body.rotation.set(0, 0, 0); } A.exhaust(null); tv.set(-1.75, 0, -.6); c.localToWorld(tv); me.x = x ?? tv.x; me.z = z ?? tv.z; me.yaw = yaw ?? drive.yaw; me.pitch = 0; drive = null; ring.visible = false; arrows.forEach(a => a.visible = false); A.engine(false); night.headlights(null); tow.beacon(false, 0); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); sfx.doorOpen(); setTimeout(sfx.doorShut, 380); }
@@ -756,7 +756,7 @@ function crewDeliver(m, j, boss) { // boss：老闆走到旁邊親自驗收
   const w = workers.get(m.id); j.ready = 0; m.st = 'deliver'; m.doing = `交車給${j.p.name}`; w.bubble(lines(m, 'auto'), 3); if (mark && mark === j) mark = null;
   const done = () => { autoSettle(j, m, boss); idle(m); }; j.boss = boss;
   if (j.wait) { const p = j.man.g.position; walkW(w, p.x + .8, p.z + .8, () => { w.bubble('車好了，請簽收', 2); m.t = 2; m.next = done; }); return; }
-  const c = j.car.root.position; j.state = 'leaving'; w.g.visible = false; sfx.crank(); const z = c.z; lift(j, false); tween(3, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(q => { q.spin.rotation.x = c.z / q.r; }); }, () => { j.car.root.visible = false; m.t = 22; m.next = () => { w.g.visible = true; w.g.position.set(0, .07, 9); done(); }; });
+  const c = j.car.root.position; j.state = 'leaving'; w.g.visible = false; sfx.start(); const z = c.z; lift(j, false); tween(3, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(q => { q.spin.rotation.x = c.z / q.r; }); }, () => { j.car.root.visible = false; m.t = 22; m.next = () => { w.g.visible = true; w.g.position.set(0, .07, 9); done(); }; });
 }
 function autoSettle(j, m, boss) { // 沒親自驗收：工錢七折、沒小費
   const b = bill(j, false); if (!boss) b.total = Math.max(0, Math.round(b.labor * .7 + b.parts - b.fine)); if (m.naughty && Math.random() < .3) { cash(300, `${m.name}分你一半`); G.swaps.push({ who: j.p.name, cost: 900, q: .5, crew: m.name }); addHeat(3); }
@@ -929,7 +929,7 @@ function sprayAct(E, j, k) {
   return { ...E(`按住噴${m.name}`, null, 'E', G.up.booth ? 1 : 3), tick: (dt, q) => { paintCar(j.car, mix(from, m.color, q)); if ((noiseT -= dt) < 0) { noiseT = .16; sfx.spray(); } }, stop: () => paintCar(j.car, from), done: () => { fitMod(j, k); if (j.own) { G.own.mods = { ...j.car.mods }; mine.want = null; } sfx.good(); toast('噴好了，記得不要摸'); save(); } };
 }
 let demoT = 0;
-function testMod(j) { sfx.crank(); demoT = 2.2; A.exhaust(j.car.mods && j.car.mods.pipe || null); A.engine(true); toast(j.car.mods && j.car.mods.pipe ? '里長家的燈亮了' : '轟——很原廠的聲音'); }
+function testMod(j) { sfx.start(); demoT = 2.2; A.exhaust(j.car.mods && j.car.mods.pipe || null); A.engine(true); toast(j.car.mods && j.car.mods.pipe ? '里長家的燈亮了' : '轟——很原廠的聲音'); }
 function settleMod(j) {
   const c = check(j.car), done = j.mod.wants.filter(k => wantDone(j, k)).length, k = done / j.mod.wants.length, late = j.patience <= 0;
   const s = clamp(Math.round(5 - (1 - k) * 3.4 - Math.min(2, c.loose * .4) - (late ? 1 : 0)), 1, 5), base = Math.round(j.mod.offer * k * boothPay(G.up)), tip = s === 5 ? Math.round(j.mod.offer * (G.up.booth ? .3 : .15)) : 0, b = G.bookings.find(b => b.id === j.mod.id); if (b) b.status = 'done';
@@ -957,9 +957,9 @@ function bank() {
 function takeCar(j) {
   const e = j.e, at = { x: e.x, z: e.z, yaw: e.yaw }, gone = [...e.taken]; if (gone.some(i => i.startsWith('wheel'))) return toast('少了輪子，你自己拆的，忘了嗎？'); if (gone.includes('battery')) return toast('電瓶在你背包裡，它發不動');
   const car = buildCar({ ...e.spec, cage: false }); for (const id of gone) { const p = car.parts[id]; p.installed = false; p.group.visible = false; } H.remove(e); mark = null; scene.add(car.root); car.root.position.set(at.x, 0, at.z); car.root.rotation.y = at.yaw;
-  drive = newDrive(car, { free: true, hot: { id: e.id, value: e.value, owner: e.owner }, j: { damage: 0, birds: 0 }, link: null }); rideOff(); sfx.crank(); toast('發動了！安靜地開，不要按喇叭', 4);
+  drive = newDrive(car, { free: true, hot: { id: e.id, value: e.value, owner: e.owner }, j: { damage: 0, birds: 0 }, link: null }); rideOff(); toast('發動了！安靜地開，不要按喇叭', 4);
 }
-function rideOff() { sfx.doorShut(); nav = 0; setNav(); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true); night.headlights(drive.car.root, drive.car.zf); lock(); }
+function rideOff() { sfx.doorShut(); sfx.start(); nav = 0; setNav(); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true); night.headlights(drive.car.root, drive.car.zf); lock(); }
 function carActs(E) {
   const d = drive, p = d.car.root.position; if (Math.abs(d.v) > .8) return [];
   if (d.hot) return Math.hypot(p.x, p.z - 13.5) < 9 ? [E('開進車廠', () => H.state === 'chase' ? toast('後面還跟著一台小綿羊，先甩掉') : G.guard ? toast(`員警還在門口，再 ${Math.ceil(G.guard)} 秒`) : stashCar())] : [E('棄車', () => { const c = d.car; exitDrive(); puff(c, 0xffffff, 'front'); c.dispose(); toast('車留在路邊，明天會有人撿回去'); }, 'F')];
@@ -1022,7 +1022,7 @@ function nightTick(dt) {
   for (const v of ev) {
     if (v.type === 'warn' && H.state === 'calm') { sfx.bark(); toast(v.text || '狗叫了！先停手'); }
     if (v.type === 'alarm') { sfx.alarm(); addHeat(5); toast(v.text || '有人醒了！快找地方躲', 4); }
-    if (v.type === 'chase') { sfx.whistle(); sfx.siren(); kickFocus(); toast(v.text || '站住！', 3); }
+    if (v.type === 'chase') { sfx.whistle(); sfx.siren(); sfx.siren(); kickFocus(); toast(v.text || '站住！', 3); }
     if (v.type === 'again') { sfx.bark(); toast(v.text, 3); }
     if (v.type === 'snore') toast(v.text, 3);
     if (v.type === 'chase') { G.guard = GUARD; writeSave(); }
@@ -1043,6 +1043,7 @@ function spawnVictim(bay, p, v) {
 }
 // 早上的消息一則一則來
 function morning() {
+  sfx.shutter();
   const q = [], c = G.comeback.shift(), hotOwn = G.own && G.own.hot; if (c) q.push(n => { badName(1, 2); cash(-c.cost, '二手零件賠償'); say(c.who, `師傅！你昨天裝的${c.name}又壞了，還寫「二手」兩個字在上面！`, [{ t: `退你 ${nt(c.cost)}，歹勢`, fn: n }]); });
   if (G.tease) { G.tease = 0; q.push(n => say('收音機', pick(PAPER), [{ t: '關小聲一點', fn: n }])); }
   if (hotOwn && Math.random() < raidOdds(G.heat)) q.push(n => { if (G.own.mods.paint) { addHeat(-12); G.own.hot = false; return say('員警', pick(RAIDOK), [{ t: '早安，慢走', fn: n }]); } const fine = 3000; say('員警', RAID, [{ t: `好……（罰 ${nt(fine)}）`, fn: () => { mine.car.dispose(); mine = null; G.own = null; cash(-fine, '罰款'); addHeat(-20); n(); } }]); });
@@ -1383,8 +1384,8 @@ function shiftCam(dt) {
 let ambT = 0;
 function ambientTick(dt) {
   if ((ambT += dt) < .2) return; const d = ambT; ambT = 0; const near = (p, a, b) => clamp(1 - (Math.hypot(me.x - p.x, me.z - p.z) - a) / (b - a), 0, 1);
-  let car = 0; if (!away && !drive) for (const t of traffic) car = Math.max(car, clamp(1 - Math.hypot(t.g.position.x - me.x, t.g.position.z - me.z) / 24, 0, 1) * Math.min(1, t.v / 5) * (t.sc ? .7 : 1));
-  A.ambient({ on: live && !busy, indoor: !away && !drive && indoor(), night: clamp((G.time - 1080) / 60, 0, 1), sea: away ? racing ? .25 : .9 : 0, farm: away ? 0 : near(DEST.fish, 8, 45), car: car * car, quiet: !!drive || !!racing, dt: d });
+  let car = 0, sc = false; if (!away && !drive) for (const t of traffic) { const c = clamp(1 - Math.hypot(t.g.position.x - me.x, t.g.position.z - me.z) / 24, 0, 1) * Math.min(1, t.v / 5) * (t.sc ? .7 : 1); if (c > car) { car = c; sc = !!t.sc; } }
+  A.ambient({ on: live && !busy, indoor: !away && !drive && indoor(), night: clamp((G.time - 1080) / 60, 0, 1), sea: away ? racing ? .25 : .9 : 0, farm: away ? 0 : near(DEST.fish, 8, 45), temple: away ? 0 : near(DEST.temple, 10, 42), hour: G.time / 60, sc, car: car * car, quiet: !!drive || !!racing, dt: d });
 }
 let last = 0; function frame(t) {
   if (mode === 'walk' || mode === 'chase') viewer.reset();
@@ -1408,9 +1409,9 @@ async function boot() {
   ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xe0281c, transparent: true, opacity: .85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
   marker = new THREE.Mesh(new THREE.ConeGeometry(.11, .24, 4), new THREE.MeshBasicMaterial({ color: 0xffd83a })); marker.geometry.rotateX(Math.PI); marker.visible = false; scene.add(marker);
   const demo = buildCar(CARS[0]); demo.root.position.set(BAYS[0].x, .95, BAYS[0].z); demo.root.rotation.y = Math.PI; W.arms[0].position.y = 1.05; scene.add(demo.root); hud();
-  const b = $('#start'), f = $('#fresh'), keeper = titleKeeper(KEY, touch); let had; const look = () => { had = readSave(); b.textContent = had ? `繼續第 ${had.day} 天` : '開始營業'; f.hidden = !had; delete f.dataset.sure; f.textContent = '重新開始'; keeper.show(had); }; keeper.onRescue = look; look(); b.disabled = false;
+  const b = $('#start'), f = $('#fresh'), keeper = titleKeeper(KEY, touch); let had; const look = () => { had = readSave(); A.preload(); b.textContent = had ? `繼續第 ${had.day} 天` : '開始營業'; f.hidden = !had; delete f.dataset.sure; f.textContent = '重新開始'; keeper.show(had); }; keeper.onRescue = look; look(); b.disabled = false;
   $('#backupb').hidden = false; $('#backupb').onclick = () => keeper.reminded(had) || openBackup({ key: KEY, read: savedText, write: t => { localStorage.setItem(KEY, t); look(); } });
-  const go = d => { A.init(); sfx.coin(); lock(); fade(d ? `第 ${d.day} 天，回到車廠` : '早上八點，鐵門拉開', () => { demo.dispose(); W.arms[0].position.y = .1; if (d) { restore(d); while (G.jobs.length < 6) G.jobs.push(null); } applyShop(); live = true; if (d && d.heist && H.load(d.heist, G.day)) newSpots(); else { newSpots(); newNight(); } if (G.guard > 0) H.guard(0, 11); hud(); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); }); };
+  const go = d => { A.init(); d ? sfx.coin() : sfx.shutter(); lock(); fade(d ? `第 ${d.day} 天，回到車廠` : '早上八點，鐵門拉開', () => { demo.dispose(); W.arms[0].position.y = .1; if (d) { restore(d); while (G.jobs.length < 6) G.jobs.push(null); } applyShop(); live = true; if (d && d.heist && H.load(d.heist, G.day)) newSpots(); else { newSpots(); newNight(); } if (G.guard > 0) H.guard(0, 11); hud(); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); }); };
   b.onclick = () => { keeper.persist(); go(had); }; f.onclick = () => { if (f.dataset.sure) { keeper.persist(); keeper.stash(had); return go(null); } f.dataset.sure = 1; f.textContent = '確定重新開始？舊的會留一份'; };
   addEventListener('pagehide', writeSave); document.addEventListener('visibilitychange', () => document.hidden && writeSave());
   requestAnimationFrame(frame);
