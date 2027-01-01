@@ -39,7 +39,7 @@ export function makePlayer({ scene, cam }) {
     const w = std(0xf4f1e6, .95), steel = std(0xc8d0d5, .3, .7); mesh(rbox(.34, .07, .27, .03), w, 0, 1.36, 0, g); for (const s of [-1, 1]) mesh(rbox(.08, .3, .03, .012), w, s * .1, 1.22, .14, g);
     mesh(rbox(.03, .16, .02, .006), steel, .13, 1.08, .14, g); mesh(rbox(.1, .28, .03, .01), std(0xd2281f, .8), -.12, .72, -.12, g);
   }
-  wear(man, '老闆');
+  wear(man, '老闆', { dirt: true });
   let dist = 3, face = 0, snap = true, shoulder = .58; const piv = new THREE.Vector3(), to = new THREE.Vector3(), side = new THREE.Vector3(), hidden = [];
   return {
     man, hidden, get i() { return i; }, get name() { return NAMES[i]; }, get third() { return i === 0; }, get dist() { return dist; },

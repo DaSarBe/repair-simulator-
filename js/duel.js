@@ -1,7 +1,7 @@
 // 以德服人：車廠門口的卡通對決（沒有血、沒有受傷，只有噹噹噹跟小鳥）
 import * as THREE from 'three';
 import { TAU, clamp, lerp, pick, rand, std, rbox, mesh } from './util.js';
-import { wear } from './people.js';
+import { wear, loadPerson } from './people.js';
 
 // wind：預告秒數；dmg：打中扣多少面子；idle：兩招之間的空檔
 const FOES = {
@@ -111,7 +111,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     p.legs = kids.filter(o => Math.abs(o.position.y - .78) < .01); p.arms = kids.filter(o => Math.abs(o.position.y - 1.28) < .01);
     // 材質各自複製，發亮時才不會連累別人
     const seen = new Map(); p.g.traverse(o => { if (o.isMesh) { if (!seen.has(o.material)) seen.set(o.material, o.material.clone()); o.material = seen.get(o.material); } });
-    p.mats = [...seen.values()]; if (data.name) wear(p, data.name, { own: true, puppet: true }); p.g.position.set(x, 0, z); p.g.rotation.y = yaw; S.root.add(p.g); return p;
+    p.mats = [...seen.values()]; if (data.name || data.look) wear(p, data.name, { own: true, puppet: true, look: data.look, seed: data.seed }); p.g.position.set(x, 0, z); p.g.rotation.y = yaw; S.root.add(p.g); return p;
   }
   function el(cls, parent, html = '', tag = 'div') { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e; }
   function say(who, text, sec = 2.2) { S.bubble.textContent = ''; el('duel-who', S.bubble, '', 'b').textContent = who; S.bubble.append(text); S.bubble.classList.add('on'); S.sayT = sec; }
@@ -120,6 +120,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
   function burst(n, cls, x, y) { for (let i = 0; i < n; i++) { const s = el('duel-spark ' + cls, S.ui), a = Math.random() * TAU, d = rand(50, 130); s.style.cssText = `left:${x}%;top:${y}%;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`; S.sparks.push({ e: s, t: .6 }); } }
 
   function start(o) {
+    if (o.heat >= 60) loadPerson('員警').catch(() => 0); // 等一下會來勸架，先載好
     stop();
     const foe = o.foe, k = FOES[foe.name] || OTHER, at = o.at || { x: 0, z: 9.5 }, level = clamp(o.level || 0, 0, 1);
     S = {
@@ -138,7 +139,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
       M.root.traverse(q => q.isMesh && me.man.mats.push(q.material)); const p = n => me.man.g.worldToLocal(M.bones[n].getWorldPosition(new THREE.Vector3())); me.man.g.updateMatrixWorld(true);
       const a = p('upperarm_r'), b = p('lowerarm_r'), c = p('hand_r'), d = p('middle_01_r'); me.man.arms[0].position.copy(a); me.hand.position.set(-(a.distanceTo(b) + b.distanceTo(c)) * .1, -(a.distanceTo(b) + b.distanceTo(c) + c.distanceTo(d) * .8), .02); }); }
     S.dizzy = makeDizzy(); S.root.add(S.dizzy.g);
-    if (o.helper) { S.mate = person({ shirt: 0x6b57a8, pants: 0x33363c, hair: 0x1b1512 }, at.x + 1.25, at.z - 1, -.5); }
+    if (o.helper) { S.mate = person(o.helper.look ? { ...o.helper.look, look: o.helper.look, seed: o.helper.seed } : { shirt: 0x6b57a8, pants: 0x33363c, hair: 0x1b1512 }, at.x + 1.25, at.z - 1, -.5); }
     // 第一人稱的手與傢伙
     S.fp = new THREE.Group(); cam.add(S.fp);
     S.tool = S.umb ? umbrella() : crowbar(); S.fp.add(S.tool);
@@ -300,7 +301,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     if (S.ft > 6 && S.tip.textContent) S.tip.textContent = '';
     if (S.heat >= 60 && S.ft > 22) {
       S.phase = 'police'; S.pt = 0; S.st = 'end'; S.cue.className = 'duel-cue'; S.fly = null; S.weapon.visible = true;
-      S.cop = person({ shirt: 0x2b3f78, pants: 0x1a2138, hair: 0x15151a, hat: 0x1d2c5c, tie: 0xffd83a }, S.at.x + 2.4, S.at.z - .3, -Math.PI / 2);
+      S.cop = person({ name: '員警', shirt: 0x2b3f78, pants: 0x1a2138, hair: 0x15151a, hat: 0x1d2c5c, tie: 0xffd83a }, S.at.x + 2.4, S.at.z - .3, -Math.PI / 2);
       play('whistle'); say('員警', '嗶——！停停停！', 1.6); return;
     }
     if (S.ft >= MAX_T) { const a = S.face / 100, b = S.grit / 100; return finish(Math.abs(a - b) < .05 ? 'draw' : a > b ? 'win' : 'lose'); }

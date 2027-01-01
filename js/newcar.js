@@ -217,6 +217,36 @@ export function personalize(car, who) {
   if (extras.sign) child(extras.sign, extras.signM, g, false); if (extras.scar) child(extras.scar, extras.scarM, g, false);
 }
 
+// ===== 賽車：同一批車身拿去當賽車的殼（racecar.js 再加寬體、尾翼、貼紙）=====
+// 回傳 null 表示這台的模型還沒載到，用方塊車身。far 只要遠景（幽靈車）
+const CAST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); // 只負責影子
+export function raceSkin(car, far = false, lead = true) {
+  const id = kit && fits({ id: car.spec.id, L: car.L }), sh = id && SH[id]; if (!sh || !far && !sh.body) return null;
+  const c = car.paint[0].color.clone(), paint = fine ? new THREE.MeshPhysicalMaterial({ color: c, roughness: .35, metalness: .1, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: .24, metalness: .12, side: THREE.DoubleSide });
+  const amber = new THREE.MeshStandardMaterial({ color: 0xf0801c, roughness: .2, side: THREE.DoubleSide }), own = { paint, glass: GLASS, lens: LENS, red: car.brakeMat, amber, bay: paint }, s = car.R / .31, mats = [paint, amber];
+  const lod = (a, b) => { if (far) return b; const l = new THREE.LOD(); l.addLevel(a, 0); l.addLevel(b, fine ? (lead ? 16 : 9) : lead ? 10 : 4, .1); return l; };
+  const A = new THREE.Group(), B = new THREE.Group();
+  if (!far) { for (const g of [sh.body, sh.hood]) for (const k in g) child(g[k], own[k] || VC[k], A, false); for (const k of ['paint', 'glass']) if (sh.far[k]) child(sh.far[k], CAST, A).receiveShadow = false; inside ??= insides(); const sp = SPEC[id], k = (sp.dash || [0, 1])[1], d = child(new THREE.PlaneGeometry(.36, .135), inside.dial, A, false); d.position.set(car.eye.x, sp.dash ? car.eye.y - .265 : .925, car.zc + .437 * k + (k < 1 ? .012 : 0)); d.rotation.x = -.22; }
+  const ghost = far ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }) : null; if (ghost) mats.push(ghost); for (const k in sh.far) child(sh.far[k], own[k] || ghost || FAR, B);
+  const wheel = w => { const g = new THREE.Group(), n = new THREE.Group(), f = new THREE.Group(); if (!far) { for (const k in kit.tire) child(kit.tire[k], VC[k], n, k === 'matte'); const q = sh.wheel || kit.spokes; for (const k in q) child(q[k], VC[k], n, false); for (const k in kit.barrel) child(kit.barrel[k], VC[k], n, false); } child(kit.tireFar, ghost || VC.matte, f); child(kit.spokesFar, ghost || VC.matte, f, false); g.add(lod(n, f)); g.scale.set(1, s, s); g.rotation.y = w.side < 0 ? Math.PI : 0; return g; };
+  const steer = () => { const g = new THREE.Group(); for (const k in kit.steer) child(kit.steer[k], VC[k], g, false); const h = new THREE.Group(); g.add(h); h.visible = false; for (const q of [1, -1]) { const e = new THREE.Group(); e.scale.x = q; h.add(e); for (const k in kit.hand) child(kit.hand[k], VC[k], e, false); } car.hands = h; return g; };
+  return { id, paint, mats, body: lod(A, B), wheel, steer, trace: far ? null : trace(id, sh) };
+}
+// 貼紙要順著鈑金走：沿座標軸打線量距離。先把三角形照 8 公分方格分好，只找那一格，才不會每台車算好幾秒
+const TR = {}, CELL = .08;
+function trace(id, sh) {
+  return TR[id] ??= (() => {
+    const T = []; for (const g of [sh.body, sh.hood]) for (const k of ['paint', 'matte', 'gloss', 'glass', 'red', 'amber']) { const q = g[k]; if (!q) continue; const p = q.attributes.position.array, x = q.index.array; for (let i = 0; i < x.length; i++) T.push(p[x[i] * 3], p[x[i] * 3 + 1], p[x[i] * 3 + 2]); }
+    const maps = [], key = (a, b) => (Math.floor(a / CELL) + 99) * 512 + Math.floor(b / CELL) + 99;
+    const grid = ax => maps[ax] ??= (() => { const u = (ax + 1) % 3, v = (ax + 2) % 3, M = new Map(); for (let i = 0; i < T.length; i += 9) { const a = [T[i + u], T[i + 3 + u], T[i + 6 + u]], b = [T[i + v], T[i + 3 + v], T[i + 6 + v]], a1 = Math.max(...a), b1 = Math.max(...b); for (let p = Math.floor(Math.min(...a) / CELL) * CELL + CELL / 2; p - CELL / 2 <= a1; p += CELL) for (let q = Math.floor(Math.min(...b) / CELL) * CELL + CELL / 2; q - CELL / 2 <= b1; q += CELL) { const k = key(p, q); (M.get(k) || M.set(k, []).get(k)).push(i); } } return M; })();
+    return (o, d, far = 1.2) => { // d 一定是六個方向之一
+      const O = o.toArray(), D = d.toArray(), ax = D.findIndex(n => Math.abs(n) > .9), u = (ax + 1) % 3, v = (ax + 2) % 3, x = O[u], y = O[v], sg = Math.sign(D[ax]); let best = null;
+      for (const i of grid(ax).get(key(x, y)) || []) { const ax0 = T[i + u], ay0 = T[i + v], bx = T[i + 3 + u] - ax0, by = T[i + 3 + v] - ay0, cx = T[i + 6 + u] - ax0, cy = T[i + 6 + v] - ay0, det = bx * cy - by * cx; if (Math.abs(det) < 1e-12) continue; const s = ((x - ax0) * cy - (y - ay0) * cx) / det, t = (bx * (y - ay0) - by * (x - ax0)) / det; if (s < -1e-4 || t < -1e-4 || s + t > 1.0002) continue; const h = (T[i + ax] + s * (T[i + 3 + ax] - T[i + ax]) + t * (T[i + 6 + ax] - T[i + ax]) - O[ax]) * sg; if (h >= 0 && h <= far && (best === null || h < best)) best = h; }
+      return best;
+    };
+  })();
+}
+
 // ===== 每一格：遠的車換簡單版，只有自己在開的車看得到手 =====
 const wp = new THREE.Vector3();
 function setFar(c, f) {

@@ -5,6 +5,8 @@ import { buildRace } from './racecar.js';
 import { rivalById, rivalEntrant, say } from './rivals.js';
 import { effective } from './racers.js';
 import { clamp, lerp, rand } from './util.js';
+import { seatPerson } from './view.js';
+import { seedOf } from './people.js';
 
 const mod = (v, n) => ((v % n) + n) % n, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), near = d => mod(d + LEN / 2, LEN) - LEN / 2;
 const A0 = 10, B0 = 9, HZ = 1 / 45, WHEELBASE = 2.7;
@@ -84,7 +86,8 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       let pace = .97, calm = .6;
       if (rv) { pace = .9 + .115 * strength + (rv.pace - .66) * .24; calm = rv.habit === 'late' ? .35 : .55; }
       else if (sk) { pace = .89 + .1 * sk.pace + .012 * sk.brake; calm = sk.calm; }
-      const mesh = buildRace({ base: e.base || 'sedan', color: e.color, no: e.no ?? i + 1, team: e.team || '自家車隊', accent: e.accent ?? (e.ours || e.player ? 0xffd83a : 0xffffff), driver: !e.player });
+      const mesh = buildRace({ base: e.base || 'sedan', color: e.color, no: e.no ?? i + 1, team: e.team || '自家車隊', accent: e.accent ?? (e.ours || e.player ? 0xffd83a : 0xffffff), driver: !e.player, lead: !!(e.player || e.ours) });
+      if (d && d.look && mesh.driver) { const b = mesh.driver, h = mesh.eye.clone(); h.z += .2; const p = seatPerson(mesh.body, b, h, { look: d.look, seed: seedOf(d.crewId || d.id), helmet: 0xffd83a }); mesh.pilot = p; }
       scene.add(mesh.root);
       const pj = project(g.x, g.z), prog = pj.s > LEN / 2 ? pj.s - LEN : pj.s;
       const c = {
@@ -494,7 +497,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       c.pitch = lerp(c.pitch, c.brakeOn && c.v > 2 ? -.014 : c.v > 2 ? .006 : 0, Math.min(1, dt * 6));
       m.body.rotation.z = c.roll; m.body.rotation.x = c.pitch + (c.lost != null ? (c.lost < 2 ? -.035 : .035) : 0);
       m.wheels.forEach((w, i) => { w.spin.rotation.x -= c.v * dt / w.r; w.steer.rotation.y = w.front ? c.steer : 0; w.steer.rotation.z = c.wob && c.loose && c.loose.w === i ? Math.sin(r.t * 23) * .14 : 0; });
-      m.wheelSpin.rotation.z = c.steer * 3.2;
+      m.wheelSpin.rotation.z = c.steer * 3.2; if (m.pilot) m.pilot.tick(1 / 60, clamp(c.steer || 0, -1, 1));
       m.brakeMat.emissiveIntensity = c.brakeOn ? 2.2 : .15;
       if (c.dirt - c.dirtV > .08) { c.dirtV = c.dirt; m.dirt(c.dirt); }
       m.tick(dt); c.shake *= Math.exp(-dt * 6);

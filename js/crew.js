@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { KINDS } from './data.js';
 import { MAT } from './car.js';
+import { wear, seedOf } from './people.js';
 import { mesh, std, rbox, canvasTex, fitText, FONT, TAU } from './util.js';
 
 export const AD_COST = 300;
@@ -221,7 +222,7 @@ function makeSign() {
 }
 
 export function makeWorker({ scene, makePerson, member }) {
-  const seed = [...String(member.id)].reduce((s, c) => s + c.charCodeAt(0), 0), suit = SUITS[seed % SUITS.length];
+  const pid = seedOf(member.crewId || member.id), seed = [...String(member.id)].reduce((s, c) => s + c.charCodeAt(0), 0), suit = SUITS[seed % SUITS.length];
   const look = { ...member.look, shirt: suit, pants: suit }, man = makePerson(look), f = look.fat ? 1.35 : 1;
   const root = new THREE.Group(), body = man.g; root.add(body);
 
@@ -252,6 +253,8 @@ export function makeWorker({ scene, makePerson, member }) {
   const tagMat = new THREE.MeshBasicMaterial({ map: tagTex }), tag = new THREE.Mesh(new THREE.PlaneGeometry(.16, .07), tagMat);
   tag.position.set(.1 * f, .39, front + .004); upper.add(tag);
 
+  wear(man, null, { look, seed: pid, at: root }); // 半寫實模型，載不到就維持方塊人
+
   // 道具（人物面向 +z，arms[0] 是右手）
   const hand = arm => { const g = new THREE.Group(); g.position.y = -.56; arm.add(g); g.visible = false; return g; };
   const wrench = hand(arms[0]);
@@ -261,6 +264,10 @@ export function makeWorker({ scene, makePerson, member }) {
   const screen = new THREE.MeshBasicMaterial({ color: 0x9fe0ff });
   mesh(rbox(.074, .13, .004, .002), screen, .03, -.03, .019, phone);
   const stick = std(0xa8743a, .9), straw = std(0xd9b26a, 1), box = std(0xd2281f, .8);
+  man.ready?.then(M => { // 工具改拿在模型手上，名牌別到胸前
+    if (!M) return; for (const o of [wrench, phone]) { M.bones.hand_r.add(o); o.position.set(0, .09, 0); o.rotation.set(Math.PI, 0, 0); }
+    root.updateMatrixWorld(true); const chest = M.bones.spine_03, p = body.worldToLocal(chest.getWorldPosition(new THREE.Vector3())); tag.position.set(p.x + .085, p.y + .07, p.z + .2); tag.rotation.set(0, 0, 0); body.add(tag); tag.visible = true; body.updateMatrixWorld(true); chest.attach(tag); api.M = M;
+  });
   const broom = new THREE.Group(); root.add(broom); broom.visible = false;
   mesh(rbox(.035, 1.15, .035, .012), stick, 0, .62, 0, broom); mesh(rbox(.36, .14, .1, .02), straw, 0, .07, 0, broom);
   const crate = new THREE.Group(); root.add(crate); crate.visible = false;
@@ -335,6 +342,7 @@ export function makeWorker({ scene, makePerson, member }) {
         l.hip.rotation.x = thigh ?? oldLegs[i].rotation.x;
         l.knee.rotation.x = thigh === null ? (moving ? Math.max(0, Math.sin(t * 9 + i * Math.PI)) * .5 : 0) : shin - thigh;
       });
+      if (pose && api.M) man.strike({ lean, twist, side, head: [headX, headY, pose === 'sleep' ? .22 : 0], ...(thigh === null ? {} : { thigh, shin: pose === 'wrench' ? .3 : 0, spread: pose === 'wrench' ? .45 : .2 }), arms: [0, 1].map(i => [arms[i].rotation.x, arms[i].rotation.z, pose === 'phone' ? .9 : pose === 'wrench' || pose === 'engine' ? .25 : 0]) });
       wrench.visible = pose === 'wrench'; phone.visible = pose === 'phone';
       broom.visible = pose === 'clean'; if (broom.visible) { broom.position.set(Math.sin(t * 3.2) * .28, 0, .55); broom.rotation.x = -.3; }
       crate.visible = pose === 'sleep';

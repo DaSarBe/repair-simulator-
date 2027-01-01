@@ -1,6 +1,7 @@
 // 駕駛視角：車內、引擎蓋、車後近、車後遠。小鎮開車與比賽共用
 import * as THREE from 'three';
 import { std, mesh, rbox, clamp, lerp } from './util.js';
+import { wear, seedOf } from './people.js';
 
 export const VIEWS = ['車內', '引擎蓋', '車後近', '車後遠'];
 const KEY = 'fix-anything-view', FAR = [0, 0, [4.1, 2.25, 72], [8, 3.7, 68]], wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -11,6 +12,18 @@ function makeDriver(helmet) { // 從車外看才需要有人坐在裡面
   for (const s of [-1, 1]) { const a = mesh(rbox(.09, .09, .42, .04), blue, s * .19, -.33, -.2, g); a.rotation.x = .2; }
   if (helmet) { mesh(new THREE.SphereGeometry(.19, 16, 12), std(0xffd83a, .35), 0, .06, .01, g); mesh(rbox(.24, .08, .1, .03), dark, 0, .05, -.15, g); }
   g.traverse(o => { o.castShadow = false; }); return g;
+}
+const hp = new THREE.Vector3();
+// 坐在車裡的人：老闆本人，或派出去的車手。head 是頭該在的位置（車身座標）；載不到就用方塊人
+export function seatPerson(body, blocks, head, { name = null, look = null, seed = 0, helmet = 0 } = {}) {
+  const g = new THREE.Group(); g.rotation.y = Math.PI; g.position.copy(head); body.add(g, blocks); blocks.visible = false; const man = wear({ g, tick() {} }, name, { look, seed }); let T = 0;
+  const pose = { lean: -.12, thigh: -1.4, shin: -.55, spread: .22, drop: 0, arms: [[-1.02, .05, .3], [-1.02, -.05, .3]] };
+  man.ready?.then(M => {
+    blocks.visible = !M; if (!M || !g.parent) return; M.root.traverse(o => { if (o.isMesh) { o.castShadow = false; if (helmet && /^(cap|hair|perm)/.test(o.material.name)) o.visible = false; } });
+    if (helmet) { const h = new THREE.Group(), s = new THREE.Mesh(new THREE.SphereGeometry(.165, 20, 14, 0, Math.PI * 2, 0, 2.0), std(helmet, .3)), v = new THREE.Mesh(new THREE.SphereGeometry(.169, 16, 6, .5, Math.PI - 1, 1.25, .5), std(0x15171b, .15)); h.add(s, v); h.position.set(0, .10, .01); M.bones.head.add(h); man.helmet = h; }
+    man.tick(0, false, false); man.strike(pose); M.bones.head.getWorldPosition(hp); g.worldToLocal(hp); g.userData.off = hp.clone(); g.position.set(head.x + hp.x, head.y - hp.y - .06, head.z + hp.z);
+  });
+  return { g, man, tick(dt, steer = 0) { if (!man.model || !g.visible) return; T += dt; man.tick(T, false, false); pose.arms[0][0] = -1.02 + steer * .22; pose.arms[1][0] = -1.02 - steer * .22; pose.side = steer * .05; man.strike(pose); }, set visible(v) { g.visible = v && !!man.model; blocks.visible = v && !man.model; }, remove() { g.removeFromParent(); blocks.removeFromParent(); } };
 }
 // 線段 a→b 第一個撞到的牆：回傳 0~1
 export function sight(ax, az, bx, bz, boxes = [], walls = [], pad = .3) {
@@ -26,14 +39,14 @@ export function sight(ax, az, bx, bz, boxes = [], walls = [], pad = .3) {
 export function makeView({ cam }) {
   let i = 0, yaw = null, dist = 0, rear = 0, man = null, who = null; try { i = clamp(+localStorage.getItem(KEY) || 0, 0, 3); } catch {}
   const v = new THREE.Vector3(), q = new THREE.Vector3();
-  const seat = (car, helmet) => { if (who === car) return; if (man) man.removeFromParent(); who = car; man = null; if (!car) return; man = makeDriver(helmet); man.position.copy(car.eye); man.position.z += .22; car.body.add(man); };
+  const seat = (car, helmet) => { if (who === car) return; if (man) man.remove(); who = car; man = null; if (!car) return; const b = makeDriver(helmet); b.position.copy(car.eye); b.position.z += .22; man = seatPerson(car.body, b, b.position, { name: '老闆', helmet: helmet ? 0xffd83a : 0 }); };
   return {
     get i() { return i; }, get name() { return VIEWS[i]; }, back: false,
     set(n) { i = ((n % 4) + 4) % 4; yaw = null; try { localStorage.setItem(KEY, i); } catch {} return VIEWS[i]; }, next() { return this.set(i + 1); },
     reset() { yaw = null; this.back = false; seat(null); },
     // o：{ car, yaw, steer, v, look, lookP, shake, boxes, walls, tail（後面拖著東西時多退幾公尺）, helmet, slip }
     tick(dt, o) {
-      const c = o.car, p = c.root.position, sh = o.shake || 0, jit = () => (Math.random() - .5) * sh; seat(c, o.helmet); man.visible = i > 0; rear = lerp(rear, this.back ? 1 : 0, 1 - Math.exp(-dt * 16)); const turn = Math.PI * rear, sp = Math.abs(o.v || 0);
+      const c = o.car, p = c.root.position, sh = o.shake || 0, jit = () => (Math.random() - .5) * sh; seat(c, o.helmet); man.visible = i > 0; if (i > 0) man.tick(dt, clamp(o.steer || 0, -1, 1)); if (c.skin && c.hands) c.hands.visible = i === 0; rear = lerp(rear, this.back ? 1 : 0, 1 - Math.exp(-dt * 16)); const turn = Math.PI * rear, sp = Math.abs(o.v || 0);
       let fov = 72; c.root.updateMatrixWorld();
       if (i < 2) {
         if (i) q.set(0, Math.max(c.eye.y - .02, 1.18), c.zf + (c.eye.z - c.zf) * .42); else q.copy(c.eye);

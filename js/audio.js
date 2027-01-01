@@ -34,6 +34,7 @@ export const sfx = {
   lift: () => { noise(1.4, .1, 300, 2); tone(70, 1.4, 'sawtooth', .07, 95); },
   crash: () => { noise(.5, .8, 700, .6); tone(90, .3, 'square', .2, 40); },
   horn: () => { tone(420, .35, 'sawtooth', .1); tone(530, .35, 'sawtooth', .1); },
+  splash: () => { for (let i = 0; i < 5; i++) noise(.22, .16, 1100 + i % 3 * 500, .8, i * .16); tone(620, .1, 'sine', .08, 380, .5); },
   coin: () => { [988, 1319, 1568].forEach((f, i) => tone(f, .18, 'square', .08, f, i * .07)); },
   sad: () => { [330, 294, 247].forEach((f, i) => tone(f, .25, 'triangle', .2, f * .96, i * .2)); },
   meow: () => { tone(520, .2, 'sawtooth', .09, 880); tone(880, .3, 'sawtooth', .08, 440, .2); },

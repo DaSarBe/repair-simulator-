@@ -4,6 +4,7 @@ import { Batch, std, canvasTex, clamp, TAU, FONT, pick } from './util.js';
 import { RX, RZ, RW, NODES, LINKS, DEST, lane } from './world.js';
 import { CARS, PLACES } from './data.js';
 import { MAT } from './car.js';
+import { wear } from './people.js';
 
 const hyp = Math.hypot, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz); // 前進向量 (-sin, -cos)
@@ -251,13 +252,17 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     g.add(man); man.add(turn); turn.rotation.y = Math.PI; turn.add(new THREE.Mesh(p.body, copMat));
     const legs = [-1, 1].map(s => { const l = new THREE.Mesh(p.leg, copMat); l.position.set(s * .14, .78, 0); turn.add(l); return l; });
     bike.add(new THREE.Mesh(p.scooter, copMat));
+    const who = wear({ g: turn, tick() {} }, '員警', { at: g, glow: 0x3a3a3a }); who.ready.then(M => { // 手電筒拿在右手
+      if (!M) return; const t = new THREE.Group(), k = new THREE.Mesh(new THREE.CylinderGeometry(.022, .018, .2, 10), MAT.black), l = new THREE.Mesh(new THREE.CylinderGeometry(.03, .024, .04, 10), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+      l.position.y = .12; t.add(k, l); t.position.set(0, .09, .035); t.rotation.x = .25; M.bones.hand_r.add(t);
+    });
     const lamps = [[-.22, 0xff2a1a], [.22, 0x2a6bff]].map(([x, c]) => { const m = new THREE.Mesh(p.lamp, new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .15 })); m.position.set(x, 1.12, .66); bike.add(m); return m; });
     const bang = new THREE.Mesh(p.bang, new THREE.MeshBasicMaterial({ color: 0xffd83a })); bang.position.y = 2.4; bang.visible = false; g.add(bang);
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RAYS + 1) * 3), 3)); fg.setAttribute('color', new THREE.BufferAttribute(new Float32Array((RAYS + 1) * 4), 4));
     const col = fg.attributes.color; for (let i = 0; i <= RAYS; i++) col.setXYZW(i, 1, 1, 1, i ? .12 : .75);
     fg.setIndex([...Array(RAYS - 1).keys()].flatMap(i => [0, i + 2, i + 1]));
     const fan = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xffe9a0, vertexColors: true, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); fan.frustumCulled = false; fan.renderOrder = 3; root.add(fan);
-    const c = { g, man, legs, bike, lamps, bang, fan, x: 0, z: 0, yaw: 0, look: 0, a: 0, b: 1, mode: 'patrol', leg: 0, path: [], rt: 0, t: 0, walk: 0, seed: cops.length * 2.1, stuck: 0, px: 0, pz: 0, wait: 0, sees: false, riding: true, ph: cops.length };
+    const c = { g, man, who, legs, bike, lamps, bang, fan, x: 0, z: 0, yaw: 0, look: 0, a: 0, b: 1, mode: 'patrol', leg: 0, path: [], rt: 0, t: 0, walk: 0, seed: cops.length * 2.1, stuck: 0, px: 0, pz: 0, wait: 0, sees: false, riding: true, ph: cops.length };
     cops.push(c); return c;
   }
   const visibleToPlayer = (x, z) => { const d = hyp(x - last.x, z - last.z); return d < 18 || (d < 65 && clear(last.x, last.z, x, z, 0, false)); };
@@ -408,6 +413,11 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     if (c.rode && !c.riding) { c.bike.position.x += Math.cos(c.yaw) * .75; c.bike.position.z -= Math.sin(c.yaw) * .75; }
     c.rode = c.riding;
     c.man.position.set(0, c.riding ? .06 : Math.abs(sw) * .06, c.riding ? .2 : 0);
+    if (c.who.model) {
+      c.man.position.y = c.riding ? .03 : .05; c.who.tick(T, moving && !c.riding, false);
+      if (c.riding) c.who.strike({ lean: .12, thigh: -1.22, shin: -.12, spread: .2, drop: .03, arms: [[-.95, -.12, .25], [-.95, .12, .25]] });
+      else if (c.mode !== 'chase') c.who.strike({ arms: [[-.75, 0, .55], null] });
+    }
     // 下車時機車停在原地
     if (c.riding) { c.bike.position.set(c.x, 0, c.z); c.bike.rotation.y = c.yaw; }
     else if (c.bike.visible && hyp(c.bike.position.x - c.x, c.bike.position.z - c.z) > 45) c.bike.visible = false;
