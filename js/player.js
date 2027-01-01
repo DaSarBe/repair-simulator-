@@ -42,7 +42,7 @@ export function makePlayer({ scene, cam }) {
   wear(man, '老闆', { dirt: true });
   let dist = 3, face = 0, snap = true, shoulder = .58; const piv = new THREE.Vector3(), to = new THREE.Vector3(), side = new THREE.Vector3(), hidden = [];
   return {
-    man, hidden, get i() { return i; }, get name() { return NAMES[i]; }, get third() { return i === 0; }, get dist() { return dist; },
+    man, hidden, names: NAMES, get i() { return i; }, get name() { return NAMES[i]; }, get third() { return i === 0; }, get dist() { return dist; },
     next() { return this.set(i ? 0 : 1); }, set(n) { i = n ? 1 : 0; snap = true; try { localStorage.setItem(KEY, i); } catch {} return NAMES[i]; },
     reset() { snap = true; }, face(a) { face = a; },
     show(on) { g.visible = !!on && i === 0 && dist > .95; },

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, pick, rand, std, rbox, mesh } from './util.js';
 import { wear, loadPerson } from './people.js';
+import { ic } from './icons.js';
 
 // wind：預告秒數；dmg：打中扣多少面子；idle：兩招之間的空檔
 const FOES = {
@@ -157,7 +158,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     S.tip.textContent = isTouch() ? '發亮就「格擋」，暈了就「揮擊」！' : '對方發亮就按右鍵／空白鍵格擋，暈了按左鍵／E 敲下去！';
     const g = el('duel-guard', ui, '<span>手勁</span><i><b></b></i>'); S.guardBox = g; S.guardBar = g.querySelector('b');
     if (isTouch()) for (const [name, label] of [['block', '格擋'], ['swing', '揮擊']]) {
-      const b = el('duel-btn duel-' + name, ui, label, 'button'); b.type = 'button'; S['b_' + name] = b;
+      const b = el('duel-btn duel-' + name, ui, ic(name === 'block' ? 'shield' : 'swing') + label, 'button'); b.type = 'button'; S['b_' + name] = b;
       b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch {} input(name, true); };
       b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => { e.stopPropagation(); input(name, false); };
     }

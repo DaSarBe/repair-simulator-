@@ -5,6 +5,7 @@ export function init() {
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination);
 }
+export const isMuted = () => muted;
 export function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; return muted; }
 function tone(f, d, type = 'square', v = .15, f2 = f, at = 0) {
   if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();

@@ -7,7 +7,9 @@ import { loadPerson, wear, warmWith, seedOf } from './people.js';
 import { openBackup } from './backup.js';
 import { buildWorld, makePerson, makeCat, makeTraffic, tickTraffic, BAYS, DEST, NODES, LINKS, RX, RZ, RW } from './world.js';
 import * as A from './audio.js';
-import { TIERS, newInv, newMarket, rollMarket, openPC } from './pc.js';
+import { TIERS, newInv, newMarket, rollMarket, tipWords } from './pc.js';
+import { makePhone } from './phone.js';
+import { ic } from './icons.js';
 import { makeNight } from './night.js';
 import { buildTowTruck, attach, tickTow, detach, hazard } from './tow.js';
 import { applyMods, paintCar } from './mods.js';
@@ -20,7 +22,7 @@ import { makePit } from './pit.js';
 import { rollRacers, fromCrew, effective, gainRace, radio, raceDay, nextRace, fameGain, fameLevel, newRaceCar, carStats, sellPrice, RACECARS, TUNE, RACER_AD, MAX_RACERS, HOT_COST } from './racers.js';
 import { makeView } from './view.js';
 import { makePlayer, clearSight } from './player.js';
-import { makeToast, makeGuide } from './guide.js';
+import { makeToast, makeNotes, makeGuide } from './guide.js';
 import { makeShop } from './shop.js';
 import { rollApplicants, plan, pay as payCrew, lines, makeWorker, scrapValue, overtime, hushFee } from './crew.js';
 import { makeDuel } from './duel.js';
@@ -57,20 +59,28 @@ for (const x of [-3.3, 3.5]) { const l = new THREE.PointLight(0xfff4dc, 15, 14, 
 }
 
 // ===== 狀態 =====
-const G = { money: 3000, up: {}, served: 0, starSum: 0, jobs: [null, null, null, null, null, null], next: [2, 0, 3, 5, 7, 9], cat: false, n: 0, day: 1, time: 480, inv: newInv(), market: newMarket(1), log: [], comeback: [], greeted: {}, bookings: [], mods: {}, heat: 0, known: {}, bag: [], victims: [], due: [], hot: {}, own: null, tease: 0, heist: null, lv: 1, build: 0, crew: [], applicants: [], ad: false, scrap: {}, swaps: [], grudge: {}, fame: 0, racers: [], rapps: [], rad: false, racecar: null, best: 0, ghost: null, raced: 0, races: 0, wins: 0, tut: 0, seen: {} };
+const G = { money: 3000, up: {}, served: 0, starSum: 0, jobs: [null, null, null, null, null, null], next: [2, 0, 3, 5, 7, 9], cat: false, n: 0, day: 1, time: 480, inv: newInv(), market: newMarket(1), log: [], comeback: [], greeted: {}, bookings: [], mods: {}, heat: 0, known: {}, bag: [], victims: [], due: [], hot: {}, own: null, tease: 0, heist: null, lv: 1, build: 0, crew: [], applicants: [], ad: false, scrap: {}, swaps: [], grudge: {}, fame: 0, racers: [], rapps: [], rad: false, racecar: null, best: 0, ghost: null, raced: 0, races: 0, wins: 0, tut: 0, seen: {}, tips: {} };
 let paid = false, lampGuy = null, lampN = 0, H, mine = null, mark = null, hiding = null, noiseT = 0, W, night, tow, spots = [], folks = [], nav = 0, sel = null, turning = false, radioT = 8, saveT = 0, traffic = [], mode = 'title', back = 'walk', T = 0, focus = null, drive = null, chase = null, held = null, busy = false, radioOn = false, wrench = 'off';
 const me = { x: 0, z: -1.6, yaw: Math.PI, pitch: 0, bob: 0 };
-let hero = null, guide = null, auto = null, nudge = null, turnedAt = -9, obj = {}; // 主角、提示、自動走路、鏡頭輕推、目前目標
+let phone = null, hero = null, guide = null, auto = null, nudge = null, turnedAt = -9, obj = {}; // 主角、提示、自動走路、鏡頭輕推、目前目標
 const viewer = makeView({ cam }); let viewHold = false;
 const keys = {}, stick = { x: 0, y: 0 }, ped = { gas: 0, brake: 0 };
-function setMode(m) { mode = m; body.className = (touch ? 'touch ' : '') + m + (busy ? ' fading' : '') + (m === 'gp' && racing && racing.driver ? ' boss' : '') + (m === 'gp' && pitGame && pitGame.active ? ' pitting' : '') + (hero && hero.third ? ' third' : ''); if (m !== 'walk') auto = nudge = null; if (hero && m !== 'walk' && m !== 'dialog' && m !== 'chase') hero.show(false); if ($('#eye')) $('#eye').textContent = m === 'walk' && hero ? hero.name : viewer.name; }
-function lock() { if (!touch && document.pointerLockElement !== view) try { const p = view.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch {} }
+const PHONE_OK = ['walk', 'chase', 'drive']; // 這些時候可以拿手機
+function setMode(m) { mode = m; if (phone && phone.on && !PHONE_OK.includes(m)) phone.close(); body.className = (touch ? 'touch ' : '') + m + (busy ? ' fading' : '') + (m === 'gp' && racing && racing.driver ? ' boss' : '') + (m === 'gp' && pitGame && pitGame.active ? ' pitting' : '') + (hero && hero.third ? ' third' : '') + (phone && phone.on ? ' has-phone' : ''); if (m !== 'walk') auto = nudge = null; if (hero && m !== 'walk' && m !== 'dialog' && m !== 'chase') hero.show(false); $('#eye span').textContent = viewer.name; }
+function lock() { if (!touch && !(phone && phone.on) && document.pointerLockElement !== view) try { const p = view.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch {} }
 const unlock = () => document.pointerLockElement && document.exitPointerLock();
 const toastQ = makeToast(); function toast(t, s = 2.4) { toastQ.push(t, s); }
+// 有人傳訊息來：滑出一條通知，點了直接開到那一頁。手機已經拿在手上就只用小字提醒
+const notes = makeNotes(to => { if (phone && PHONE_OK.includes(mode) && !busy) { const i = to.indexOf(':'); i < 0 ? phone.open(to) : phone.open(to.slice(0, i), to.slice(i + 1)); } });
+const BUZZ = 'fix-anything-buzz'; let buzz = true; try { buzz = localStorage.getItem(BUZZ) !== '0'; } catch {}
+function note(icon, who, text, to = '', warn = false) {
+  sfx.ding(); if (buzz) try { navigator.vibrate && navigator.vibrate(warn ? [60, 60, 60] : 50); } catch {} if (phone && phone.on) return toast(`${who}：${text}`, 3.5);
+  notes.push({ icon, who, text, to, warn }); const b = $('#phoneb'); b.classList.remove('buzz'); void b.offsetWidth; b.classList.add('buzz');
+}
 // 轉場：中途出錯或計時器被手機暫停，都一定會亮回來
 let fades = [];
 function fade(text, mid, end) {
-  busy = true; auto = null; $('#fade span').textContent = text; body.classList.add('fading'); const f = { at: performance.now(), n: 0 }; fades.push(f);
+  if (phone) phone.close(); busy = true; auto = null; $('#fade span').textContent = text; body.classList.add('fading'); const f = { at: performance.now(), n: 0 }; fades.push(f);
   const safe = g => { try { g && g(); } catch (e) { console.error(e); } };
   f.mid = () => { if (f.n) return; f.n = 1; safe(mid); if (!Number.isFinite(me.x + me.z)) { me.x = 0; me.z = 5; } if (hero) { hero.reset(); if (mode === 'walk') safe(() => walkTick(0)); } setTimeout(f.out, 850); };
   f.out = () => { if (!f.n) f.mid(); if (f.n > 1) return; f.n = 2; fades = fades.filter(x => x !== f); if (!fades.length) { busy = false; body.classList.remove('fading'); } safe(end); };
@@ -87,9 +97,9 @@ const KEY = 'fix-anything-garage'; let dirty = false, live = false;
 function save() { dirty = true; }
 function writeSave() {
   if (!live) return; dirty = false;
-  const { tut, seen, money, up, served, starSum, cat, n, day, time, inv, market, log, comeback, bookings, mods, heat, known, bag, victims, due, hot, own, tease, lv, build, crew, applicants, ad, scrap, swaps, grudge, fame, racers, rapps, rad, racecar, best, ghost, raced, races, wins, grime } = G;
+  const { tut, seen, money, up, served, starSum, cat, n, day, time, inv, market, log, comeback, bookings, mods, heat, known, bag, victims, due, hot, own, tease, lv, build, crew, applicants, ad, scrap, swaps, grudge, fame, racers, rapps, rad, racecar, best, ghost, raced, races, wins, grime, tips } = G;
   const jobs = G.jobs.map(j => j && ['repair', 'ask', 'drivein'].includes(j.state) && !j.gone ? { ask: j.state !== 'repair', askP: j.askP, tested: j.tested, touched: j.touched, sour: j.sour, byCrew: j.byCrew, swap: Object.fromEntries(swapped(j).map(p => [p.id, p.swap])), who: j.p.name, car: j.car.spec.id, faults: j.faults, ks: j.ks, bad: Object.values(j.car.parts).filter(p => p.bad).map(p => p.id), tiers: Object.fromEntries(Object.values(j.car.parts).filter(p => p.tier).map(p => [p.id, p.tier])), loose: j.car.bolts.map((b, i) => b.state === 'out' ? [i, 0] : b.tight < .99 ? [i, b.tight] : 0).filter(Boolean), wait: j.wait, line: j.line, found: j.found, patience: j.patience, pmax: j.pmax, mult: j.mult, catIn: !!(j.cat && !j.cat.gone), mod: j.mod, victim: j.victim, color: j.car.spec.color, carMods: j.car.mods, stolen: Object.values(j.car.parts).filter(p => p.stolen).map(p => p.id) } : null);
-  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, tut, seen, money, up, served, starSum, cat, n, day, time, inv, market, log, comeback, bookings, mods, heat, known, bag, victims, due, hot, own, tease, lv, build, crew: crew.map(({ askLater, next, t, ...m }) => m), applicants, ad, scrap, swaps, grudge, fame, racers, rapps, rad, racecar, best, ghost, raced, races, wins, grime, heist: H.save(), jobs })); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, tut, seen, money, up, served, starSum, cat, n, day, time, inv, market, log, comeback, bookings, mods, heat, known, bag, victims, due, hot, own, tease, lv, build, crew: crew.map(({ askLater, next, t, ...m }) => m), applicants, ad, scrap, swaps, grudge, fame, racers, rapps, rad, racecar, best, ghost, raced, races, wins, grime, tips, heist: H.save(), jobs })); } catch {}
 }
 const savedText = () => readSave() && localStorage.getItem(KEY);
 function readSave() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.v === 2 && d.inv && d.market ? d : null; } catch { return null; } }
@@ -112,7 +122,7 @@ let sayT, sayDone;
 function say(name, text, choices) {
   if (mode !== 'dialog') back = mode; setMode('dialog'); unlock(); sfx.talk();
   const e = $('#say'); e.style.display = 'block'; e.classList.toggle('deal', choices.some(c => c.sub)); e.children[0].textContent = name; const p = e.children[1], d = e.children[2]; let i = 0; p.textContent = ''; d.innerHTML = '';
-  const show = () => { clearInterval(sayT); sayDone = null; p.textContent = text; const at = performance.now(); choices.forEach((c, k) => { const b = document.createElement('button'); b.textContent = c.t; if (c.sub) { const q = document.createElement('small'); q.textContent = c.sub; b.append(q); } if (k) b.className = 'ghost'; b.onclick = q => { if (q.isTrusted && performance.now() - at < 250) return; sfx.click(); e.style.display = 'none'; setMode(back); if (back === 'walk') lock(); c.fn && c.fn(); }; d.append(b); }); };
+  const show = () => { clearInterval(sayT); sayDone = null; p.textContent = text; const at = performance.now(); choices.forEach((c, k) => { const b = document.createElement('button'), add = (tag, t, cls) => { const q = document.createElement(tag); q.textContent = t; if (cls) q.className = cls; b.append(q); }; if (c.sub) { const [n, $$] = c.t.split('：'); add('span', n, 'deal-name'); add('b', $$ || '', 'num'); add('small', c.sub); b.className = ['ok', 'warn'][k] || ''; } else { add('span', c.t); if (k) b.className = 'ghost'; } if (choices.length > 1) add('kbd', k + 1); b.onclick = q => { if (q.isTrusted && performance.now() - at < 250) return; sfx.click(); e.style.display = 'none'; setMode(back); if (back === 'walk') lock(); c.fn && c.fn(); }; d.append(b); }); };
   sayDone = show; clearInterval(sayT); sayT = setInterval(() => { i++; p.textContent = text.slice(0, i); if (i >= text.length) show(); }, 28);
 }
 $('#say').onclick = () => sayDone && sayDone();
@@ -120,46 +130,91 @@ function panel(html, wire) { if (mode !== 'dialog') back = mode; setMode('dialog
 function closePanel(relock = true) { $('#panel').classList.remove('up'); setMode(back); if (relock && back === 'walk') lock(); }
 // 第一單只講修車；其他系統等賺到錢再一個一個介紹。說明也只列已經介紹過的
 const INTRO = [
-  { id: 'shop', name: '進貨', when: () => G.served >= 1, text: '第一筆錢入袋！零件用完了就到櫃台的電腦進貨，比臨時叫外送便宜。跟料件王殺價，他嘴上會唸，手會打折。', help: '櫃台的電腦可以買零件、殺價、賣庫存；二手便宜，但可能隔天又壞。' },
-  { id: 'grow', name: '擴建', when: () => G.served >= 2, text: '左上角會一直幫你算「下一個目標」還差多少錢。先把第二個車位的封條撕掉，一次就能收兩台車。', help: '機械買齊、付擴建費，睡一晚車廠就變大。' },
+  { id: 'shop', name: '進貨', when: () => G.served >= 1, text: '第一筆錢入袋！零件用完了，手機的「叫料」就能訂。跟料件王殺價，他嘴上會唸，手會打折。', help: '手機「叫料」可以買零件、殺價、賣庫存；二手便宜，但可能隔天又壞。' },
+  { id: 'grow', name: '擴建', when: () => G.served >= 2, text: '手機「帳本」會幫你算下一個目標還差多少錢。先到「廠房」把第二個車位買下來，一次就能收兩台車。', help: '手機「廠房」買機械。買齊後付擴建費，睡一晚車廠就變大。' },
   { id: 'tow', name: '拖吊車', when: () => G.served >= 3 && spots.length > 0, text: '門口那台拖車是你的。路邊有人拋錨，開過去拖回來，拖吊費另外算。', help: '路邊有人拋錨時，開門口的拖車去拖回來。' },
-  { id: 'crew', name: '小弟', when: () => G.served >= 5, text: '忙不過來的話，電腦可以貼徵人啟事。小弟會自己接客、修車，交車前叫你驗收。來的人都有點怪，看緣分。', help: '電腦可以貼徵人啟事。小弟會自己接客、修車、交車，交車前會叫你驗收。' },
+  { id: 'crew', name: '小弟', when: () => G.served >= 5, text: '忙不過來的話，手機「人手」可以貼徵人啟事。小弟會自己接客、修車，交車前叫你驗收。來的人都有點怪，看緣分。', help: '手機「人手」可以貼徵人啟事。小弟會自己接客、修車、交車，交車前會叫你驗收。' },
   { id: 'swap', name: '偷換零件', when: () => G.served >= 6, text: '有些師傅會把客人的好零件換成自己的舊貨……我只是說有些師傅。被發現就賠錢，或是以德服人。', help: '拆下客人的好零件可以偷換成自己的，被發現就賠錢，或以德服人。' },
-  { id: 'book', name: '改車預約', when: () => G.served >= 4 && G.time >= 840, text: '電腦的「預約」有人想晚上來改車。先看他要什麼零件，沒貨就先買好。', help: '電腦的「預約」會有人約晚上來改車，先看好要什麼零件。' },
-  { id: 'night', name: '晚上的街道', when: () => G.served >= 4 && G.time >= 1080, text: '天黑以後，路邊的車沒人顧。螺絲轉太久會吵醒人，有人醒了就躲進子母車。別說是我教的。', help: '晚上七點後，路邊的車可以下手。螺絲轉太久會吵醒人；被抓到會罰錢，贓物沒收。' },
-  { id: 'team', name: '車隊', when: () => G.served >= 8, text: '大碰灣週末有比賽。電腦的「車隊」可以買賽車、簽車手，平日也能去練習跑計時。', help: '電腦「車隊」可以買賽車、簽車手，再到門口的賽車旁邊出發。週六、週日比賽，平日練習。' },
+  { id: 'book', name: '改車預約', when: () => G.served >= 4 && G.time >= 840, text: '有人傳訊息想晚上來改車。先看他要什麼零件，沒貨就先買好。', help: '手機「訊息」會有人約晚上來改車，先看好要什麼零件。' },
+  { id: 'night', name: '晚上的街道', when: () => G.served >= 4 && G.time >= 1080, text: '天黑以後，路邊的車沒人顧。螺絲轉太久會吵醒人，有人醒了就躲進子母車。別說是我教的。', help: '晚上七點後，路邊的車可以下手。想知道哪台值錢，傳訊息問路燈哥，付完錢到電線桿下跟他拿。螺絲轉太久會吵醒人；被抓到會罰錢，贓物沒收。' },
+  { id: 'team', name: '車隊', when: () => G.served >= 8, text: '大碰灣週末有比賽。手機「人手」裡的車隊可以買賽車、簽車手，平日也能去練習跑計時。', help: '手機「人手」的車隊可以買賽車、簽車手，再到門口的賽車旁邊出發。週六、週日比賽，平日練習。' },
 ];
 let introT = 0;
 function introTick(dt) { // 閒下來才介紹，一次一個
-  if (!G.tut || mode !== 'walk' || !indoor() || away || H.state !== 'calm' || auto || G.jobs.some(j => j && (j.state === 'ask' || j.state === 'drivein'))) return;
+  if (!G.tut || mode !== 'walk' || phone.on || !indoor() || away || H.state !== 'calm' || auto || G.jobs.some(j => j && (j.state === 'ask' || j.state === 'drivein'))) return;
   if ((introT -= dt) > 0) return; const i = INTRO.find(i => !G.seen[i.id] && i.when()); if (!i) { introT = 3; return; }
-  introT = 75; G.seen[i.id] = 1; save(); say('隔壁里長伯', i.text, [{ t: '知道了' }]);
+  introT = 75; G.seen[i.id] = 1; save(); note('msg', '隔壁里長伯', `傳訊息跟你說「${i.name}」的事`, 'msg:chief');
 }
-function helpPanel() {
+function helpHtml() {
   const more = INTRO.filter(i => G.seen[i.id]).map(i => `<li><b>${i.name}</b>：${i.help}</li>`).join('');
-  panel(`<h2>怎麼玩</h2><ul><li>跟客人講話，談好價錢。</li><li>到車門旁邊試發動，聽哪裡怪。</li><li>到輪子或車頭旁邊開始修，壞的換新，螺絲鎖到<b>綠色區放開</b>。</li><li>修好找客人交車收錢。</li>${more}</ul><p>${touch ? '左下搖桿走路，滑動畫面看四周。可以直接點客人或車子。右邊按鈕切換視角。' : 'WASD 走路，滑鼠看四周，E／F 互動，也可以直接點客人或車子。V 切換視角，Q 離開維修。開車時按 R 回到路上。'}</p><button id="ok">知道了</button> <button id="again" class="ghost">重看第一單教學</button> <button id="bk" class="ghost">備份進度</button>`, s => { s.querySelector('#bk').onclick = () => { writeSave(); openBackup({ key: KEY, read: savedText }); }; s.querySelector('#ok').onclick = () => closePanel(); s.querySelector('#again').onclick = () => { G.tut = 0; closePanel(); toast('下一位客人來的時候，會一步一步帶你做', 3); }; });
+  return `<h3>怎麼玩</h3><ul><li>跟客人講話，談好價錢。</li><li>到車門旁邊試發動，聽哪裡怪。</li><li>到輪子或車頭旁邊開始修，壞的換新，螺絲鎖到<b>綠色區放開</b>。</li><li>修好找客人交車收錢。</li>${more}</ul><p>${touch ? '左下搖桿走路，滑動畫面看四周。可以直接點客人或車子。點左上角那一行字，會帶你走過去。' : 'WASD 走路，滑鼠看四周，E／F 互動，也可以直接點客人或車子。T 帶你走到目標，Tab 拿手機，V 切換視角，Q 離開維修。開車時按 R 回到路上。'}</p>`;
 }
 function buyUpgrade(id) { const u = UPGRADES.find(u => u.id === id); if (!u || G.up[id] || G.money < u.cost) return; G.up[id] = 1; cash(-u.cost, '買' + u.name); sfx.coin(); if (id === 'bay2') { W.tape.visible = false; G.next[1] = 4; } applyShop(); toast('買了' + u.name); }
-let closePC;
-function pc() {
-  back = mode; setMode('dialog'); unlock(); const e = $('#pc'); e.innerHTML = ''; e.classList.add('up');
-  openPC(e, { inv: G.inv, market: G.market, get money() { return G.money; }, cash: n => cash(n), up: G.up, UPGRADES, buyUpgrade, day: G.day, clock: clock(), log: G.log, toast, sfx, onChange: save, lampAvatar: LAMP_AVATAR, bookings: G.bookings, mods: G.mods, hourNow: G.time, crew: crewCtx(), shop: { get lv() { return G.lv; }, get pending() { return !!G.build; }, expand }, get scrap() { return G.scrap; }, sellScrap, team: teamCtx(),
-    dark: { open: G.time >= 1140, get heat() { return G.heat; }, get targets() { return H.list.filter(e => !e.gone).map(e => ({ id: e.id, car: e.spec.name, place: e.place, value: e.value, sleep: hm(e.sleepAt), known: G.known[e.id] || 0 })); }, buy: (id, level, cost) => { if (G.money < cost) return false; G.known[id] = level; cash(-cost, '跟路燈哥買情報'); return true; } }, close: closePC = () => { e.classList.remove('up'); e.innerHTML = ''; setMode(back); lock(); } });
+const pc = () => phone.open('parts'); // 車廠的電腦只剩捷徑，東西都在手機裡
+const phoneCtx = () => ({ inv: G.inv, market: G.market, money: G.money, cash: n => cash(n), up: G.up, UPGRADES, buyUpgrade, day: G.day, clock: clock(), log: G.log, toast, sfx, onChange: save, lampAvatar: LAMP_AVATAR, bookings: G.bookings, mods: G.mods, hourNow: G.time, crew: crewCtx(), shop: { lv: G.lv, pending: !!G.build, expand }, scrap: G.scrap, sellScrap, team: teamCtx(), meetLamp: () => leadTo('lampguy', lampGuy.g.position),
+  dark: { open: G.time >= 1140, heat: G.heat, targets: H.list.filter(e => !e.gone).map(tipCar), buy: (id, lv, cost) => { if (G.money < cost) return false; G.tips[id] = { lv, cost: cost + (G.tips[id]?.cost || 0) }; cash(-cost, '跟路燈哥買情報'); return true; } } });
+// 路燈哥：手機付錢，到電線桿下當面拿
+const tipCar = e => ({ id: e.id, car: e.spec.name, place: e.place, value: e.value, sleep: hm(e.sleepAt), known: G.known[e.id] || 0, paid: G.tips[e.id]?.lv || 0 });
+const owed = () => Object.keys(G.tips).length;
+function takeTips() {
+  const q = Object.entries(G.tips).map(([id, t]) => { const e = H.list.find(e => String(e.id) === id); if (!e || e.gone) { cash(t.cost, '路燈哥退錢'); return '你問的那台剛剛不見了。錢還你，我是有職業道德的燈。'; } G.known[id] = t.lv; return tipWords(G.day, tipCar(e), t.lv); });
+  G.tips = {}; save(); const next = () => { const t = q.shift(); if (t) say('路燈哥', t, [{ t: q.length ? '還有呢？' : '了解，我什麼都沒聽到', fn: next }]); }; next();
+}
+// ===== 手機要的資料 =====
+function leadTo(id, p) { if (mode !== 'walk') return toast(mode === 'drive' ? '先下車再走過去' : '現在走不開'); phone.close(); const c = cands(400).find(c => c.id === id); goTo(c ? { ...standBy(c), id: c.id } : { x: p.x, z: p.z, r: 2, look: p }); }
+function doGoal() { if (obj.open) { const [a, b] = obj.open.split(':'); return phone.open(a, b); } if (mode === 'walk') { phone.close(); followGoal(); } }
+function jobCards() {
+  const l = [], idleOne = G.crew.find(m => m.st === 'idle' && !m.out);
+  for (const j of G.jobs) { if (!j || !['ask', 'repair'].includes(j.state)) continue;
+    const c = j.car.root.position, k = { id: 'job' + j.bay, title: `${j.p.name}的${j.car.spec.name}`, tag: `車位 ${j.bay + 1}`, rows: [], acts: [] }, go = (id, p) => k.acts.push(['go-' + j.bay, '帶我過去', () => leadTo(id, p), 'hot']); l.push(k);
+    if (j.state === 'ask') { k.hot = true; k.rows.push(['客人', '在等你招呼', 'bad']); if (!j.mod && G.tut) k.meter = (j.askP ?? 1) * 100; go('man' + j.bay, j.man.g.position); continue; }
+    if (j.mod) { for (const w of j.mod.wants) k.rows.push([modOf(w).name, wantDone(j, w) ? '裝好了' : has(j, w) ? '要裝' : '缺貨', wantDone(j, w) ? 'good' : has(j, w) ? '' : 'bad']); k.rows.push(['零件', j.mod.bring ? '客人自己帶' : '我們出'], ['講好', nt(j.mod.offer)]); go('car' + j.bay + '.door-1', c); if (j.mod.wants.some(w => !has(j, w) && !wantDone(j, w))) k.acts.push(['buy-' + j.bay, '打開叫料', () => phone.open('parts', 'mods'), '']); continue; }
+    const f = [...new Set(j.found)].map(k => KINDS[k].name), m = crewOf(j); k.quote = j.line; k.rows.push(['哪裡壞', f.length ? f.join('、') : '還不知道', f.length ? 'bad' : ''], ['講好', nt(quote(j, j.mult || 1))]);
+    if (m) { k.rows.push([m.name, j.ready > 0 ? '等你驗收' : '在修']); if (j.ready > 0) k.hot = true; } else k.rows.push(j.wait ? ['客人', j.eye ? '正在看你' : '在滑手機'] : ['修好開去', PLACES[j.p.home]]);
+    if (j.wait) k.meter = j.patience / j.pmax * 100; go(m && j.ready > 0 ? 'crew' + m.id : 'car' + j.bay + '.door-1', c);
+    if (m && !(j.ready > 0)) k.acts.push(['stop-' + j.bay, `叫${m.name}停手，我來`, () => takeOver(j), 'line']); else if (!m && idleOne && !j.steal && !(focus && focus.j === j)) k.acts.push(['send-' + j.bay, `叫${idleOne.name}去修`, () => crewTake(idleOne, j), 'line']);
+  }
+  if (G.seen.tow || G.served >= 3) for (const s of spots) l.push({ id: 'spot-' + s.p.name, title: `${s.p.name}的車拋錨了`, tag: '拖吊', quote: s.line, rows: [['拖吊費', '$900']], acts: mode === 'drive' && drive.car === tow ? [['nav-' + s.p.name, '導航到這裡', () => navTo(s.D), 'hot']] : [['tow-' + s.p.name, '帶我去開拖車', () => leadTo('', tow.root.position), '']] });
+  return l;
+}
+function navTo(D) { const i = targets().findIndex(t => t && t.D === D); if (i >= 0) { nav = i; setNav(); phone.close(); toast('導航設好了，跟著黃線走'); } }
+const rideHome = () => fade('搭便車回車廠……', () => { hiding = null; me.x = 0; me.z = 7; me.yaw = 0; me.pitch = 0; });
+function mapPins() {
+  if (away) return []; const at = drive ? drive.car.root.position : me, free = mode === 'drive' && drive.free && !drive.link && !drive.hot, out = [];
+  const pin = (id, name, color, p, text, D, want = '', more = []) => { const d = Math.round(Math.hypot(p.x - at.x, p.z - at.z)), ok = free && D && targets().some(t => t && t.D === D); out.push({ id, name, color, x: clamp((p.x + 90) / 180 * 100, 6, 94), y: clamp((p.z + 12) / 180 * 100, 6, 94), text, dist: `${d} 公尺`, acts: [...more, ...(mode === 'walk' && d > 3 && !hiding ? [['pin-go', '帶我過去', () => leadTo(want, p), 'hot']] : ok ? [['pin-nav', '導航到這裡', () => navTo(D), 'hot']] : [])] }); };
+  pin('home', '車廠', 'blue', { x: 0, z: 7 }, '回家的感覺，還有機油味。', HOME, '', mode === 'walk' && !indoor() && Math.hypot(me.x, me.z) > 45 && !G.bag.length && H.state === 'calm' ? [['pin-ride', '搭便車回車廠', rideHome, '']] : []);
+  for (const s of spots) pin('spot' + s.p.name, s.p.name + '的故障車', 'orange', s.D, '拋錨了，要用門口的拖車拖。拖吊費 $900。', s.D, 'spot' + s.p.name);
+  if (G.time >= 1140) pin('lamp', '路燈哥', 'yel', lampGuy.g.position, owed() ? '你買的情報在他手上，過去拿。' : '站在電線桿下。要買消息就傳訊息給他。', null, 'lampguy');
+  if (G.time >= 1080) for (const e of H.list) if (!e.gone && G.known[e.id]) { const t = targets().find(t => t && t.D.x === e.x && t.D.z === e.z); pin('tip' + e.id, e.spec.name, 'yel', e, `${e.place}${G.known[e.id] >= 2 ? `，車主 ${hm(e.sleepAt)} 睡` : ''}`, t && t.D); const q = out.at(-1); if (free && t) q.acts = [['pin-nav', '導航到這裡', () => { nav = targets().findIndex(t => t && t.D.x === e.x && t.D.z === e.z); setNav(); phone.close(); }, 'hot']]; }
+  if (mine && !(drive && drive.own)) pin('mine', '自己的車', 'white', mine.car.root.position, '停在這裡。', null);
+  if (rc && !racing) pin('rc', '我們的賽車', 'red', rc.car.root.position, '載去大碰灣比賽或練習，從這台車出發。', null, 'rc');
+  return out;
+}
+function logSum() { let inc = 0, out = 0; for (const e of G.log) if (e.day === G.day) { const m = /([+−])\$([\d,]+)$/.exec(e.text); if (m) { const n = +m[2].replace(/,/g, ''); m[1] === '+' ? inc += n : out += n; } } return { inc, out }; }
+function startPhone() {
+  phone = makePhone($('#phone'), $('#phoneb'), {
+    sfx, ctx: phoneCtx, rookie: () => !G.tut, // 第一單還在學，先不用紅點催人
+    jobs: jobCards, aim: nextAim, walkTo: leadTo, follow: doGoal, pins: mapPins, drawMap: townMap, help: helpHtml, walking: () => fingers.size > 0,
+    next: () => ({ t: obj.t, step: obj.step, of: obj.of, can: !!(obj.can && obj.p || obj.open), going: !!auto, dist: obj.p && mode !== 'drive' ? `${Math.max(1, Math.round(Math.hypot(obj.p.x - me.x, obj.p.z - me.z)))} 公尺` : obj.dist || '' }),
+    crewMail: () => G.crew.filter(m => m.st === 'ready').map(m => { const j = G.jobs.find(j => j && j.crew === m.id); return j && { id: m.id, name: m.name, text: `老闆，${j.p.name}的車修好了，來驗收`, left: Math.max(1, Math.ceil(j.ready)) }; }).filter(Boolean),
+    crewReply: (id, ok) => { const m = G.crew.find(m => m.id === id), j = G.jobs.find(j => j && j.crew === id); if (!m || !j || m.st !== 'ready') return; if (ok) return crewDeliver(m, j); m.mood = Math.max(.3, m.mood - .05); workers.get(id).bubble(lines(m, 'scold'), 3); j.ready = 0; crewWork(m, j); },
+    tips: () => INTRO.filter(i => G.seen[i.id]),
+    stats: () => ({ ...logSum(), wage: G.crew.reduce((n, m) => n + m.wage, 0), stars: G.served ? `${(G.starSum / G.served).toFixed(1)} 顆星　${G.served} 位客人` : '新開張' }),
+    options: () => ({ sound: !A.isMuted(), toggleSound: () => A.toggleMute(), buzz, toggleBuzz: () => { buzz = !buzz; try { localStorage.setItem(BUZZ, buzz ? '1' : '0'); } catch {} }, walk: { names: hero.names, i: hero.i, set: i => { hero.set(i); setMode(mode); } }, car: { names: viewer.names, i: viewer.i, set: i => { viewer.set(i); setMode(mode); } } }),
+    again: () => { G.tut = 0; phone.close(); toast('下一位客人來的時候，會一步一步帶你做', 3); }, backup: () => { writeSave(); openBackup({ key: KEY, read: savedText }); },
+    onToggle: on => { body.classList.toggle('has-phone', on); if (on) { unlock(); ped.gas = ped.brake = 0; notes.clear(); } else if (PHONE_OK.includes(mode)) lock(); },
+  });
+  $('#phoneb').onclick = () => { if (PHONE_OK.includes(mode) && !busy) phone.toggle(); $('#phoneb').blur(); };
 }
 function hud() {
-  $('#money').textContent = nt(G.money); $('#clock').textContent = `第 ${G.day} 天 ${clock()}`; $('#stars').textContent = G.served ? `評價 ${(G.starSum / G.served).toFixed(1)}　${G.served} 位客人` : '新開張';
+  $('#money').textContent = nt(G.money); $('#clock').textContent = `第 ${G.day} 天 ${clock()}`;
   if (W && !G.up.bay2) { const t = `存錢中 ${nt(Math.min(G.money, 6000))}／${nt(6000)}　請勿停車`; if (t !== tapeText) W.setTape(tapeText = t); }
 }
 let tapeText = '';
-let slipKey = '';
-function slips() {
-  const h = !G.tut && mode === 'focus' ? '' : G.jobs.filter(j => j && (j.state === 'repair' || j.state === 'ask' && G.tut)).map(j => {
-    if (j.state === 'ask') { const pc = Math.ceil((j.askP ?? 1) * 25) * 4; return `<div class="slip"><h3>${esc(j.p.name)}在等你招呼</h3>${j.mod ? '' : `<div class="bar ${pc < 35 ? 'low' : ''}"><i style="width:${pc}%"></i></div>`}</div>`; }
-    if (j.mod) return `<div class="slip"><h3>${esc(j.p.name)}的 ${esc(j.car.spec.name)}</h3>${j.mod.wants.map(k => `<p>${wantDone(j, k) ? '裝好了' : has(j, k) ? '要裝' : '缺貨'}：<em>${modOf(k).name}</em></p>`).join('')}<p>${j.mod.bring ? '零件客人自己帶' : '零件我們出'}，講好 ${nt(j.mod.offer)}</p></div>`;
-    const f = [...new Set(j.found)].map(k => KINDS[k].name), pc = Math.ceil(j.patience / j.pmax * 25) * 4;
-    return `<div class="slip"><h3>${esc(j.p.name)}的 ${esc(j.car.spec.name)}</h3><p class="q">「${esc(j.line)}」</p><p>${f.length ? '找到：<em>' + f.join('、') + '</em>' : '還不知道哪裡壞'}</p><p>${j.crew ? `${esc(crewOf(j)?.name || '')}${j.ready > 0 ? `等你驗收，${Math.ceil(j.ready / 10) * 10} 秒後自己交車` : '在修'}` : j.wait ? (j.eye ? '客人正在看你' : '客人在滑手機') : '修好要開去' + PLACES[j.p.home]}</p>${j.wait ? `<div class="bar ${pc < 30 ? 'low' : ''}"><i style="width:${pc}%"></i></div>` : ''}</div>`;
-  }).join('');
-  if (h !== slipKey) $('#slips').innerHTML = slipKey = h;
+let tagKey = '';
+function jobTag() { // 修車時左上角：誰的車、修哪裡、找到什麼
+  if (!focus) { tagKey = ''; return; } const j = focus.j, f = [...new Set(j.found)].map(k => KINDS[k].name), t = j.own ? '我們的車' : j.steal ? `別人的${j.car.spec.name}` : `${j.p.name}的${j.car.spec.name}`, z = zoneName(focus.zone), k = t + z + f; if (k === tagKey) return; tagKey = k;
+  $('#jobtag h3').textContent = t; $('#jobtag p').innerHTML = `${z}${j.steal || j.own || j.mod ? '' : `　<b>${f.length ? '找到：' + esc(f.join('、')) : '還沒找到壞的'}</b>`}`;
 }
 
 // ===== 接單 =====
@@ -264,6 +319,7 @@ function leaveFocus() {
   held = null; sel = null; turning = false; $('#sel').style.display = 'none'; $('#shelf').innerHTML = shelfKey = ''; $('#gauge').style.display = 'none'; focus = null; save(); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); lock();
 }
 function tool(t) { wrench = t; $('#off').setAttribute('aria-pressed', t === 'off'); $('#on').setAttribute('aria-pressed', t === 'on'); if (touch && focus) nextBolt(); }
+$('#off').innerHTML = ic('undo') + '<span>拆螺絲</span>'; $('#on').innerHTML = ic('redo') + '<span>鎖螺絲</span>'; $('#leave').innerHTML = ic('close') + '<span>離開</span><kbd>Q</kbd>';
 $('#off').onclick = () => { sfx.click(); tool('off'); }; $('#on').onclick = () => { sfx.click(); tool('on'); }; $('#leave').onclick = leaveFocus;
 // 觸控：先選螺絲，再按右下角大按鈕，手指不會擋到進度圈
 const todo = b => b.part.installed && b.part.zone === focus.zone && open(b.part) && !b.fly && (wrench === 'off' ? b.state === 'in' : b.state === 'out' || b.tight < .99);
@@ -306,7 +362,7 @@ function focusDown(x, y) {
   if (wrench === 'on') return toast('按住螺絲鎖緊；想拆下來請切到「拆螺絲」'); toast(`${p.name}還有 ${boltsIn(p)} 顆螺絲`);
 }
 const taken = p => focus.j.steal && p.kind;
-function putBack(p) { if (!focus || focus.anim || focus.card) return; if (p.slot && !p.kind && canMod(focus.j)) return p.optional && !stock(focus.j, p.slot).length && !focus.car.mods?.wing ? toast('手上沒有尾翼，先去電腦買') : showCard(p); const bl = blocker(p); if (bl && !p.bad) return toast(`先把${bl.name}裝回去`); p.kind ? showCard(p) : install(p); }
+function putBack(p) { if (!focus || focus.anim || focus.card) return; if (p.slot && !p.kind && canMod(focus.j)) return p.optional && !stock(focus.j, p.slot).length && !focus.car.mods?.wing ? toast('手上沒有尾翼，先用手機叫一支') : showCard(p); const bl = blocker(p); if (bl && !p.bad) return toast(`先把${bl.name}裝回去`); p.kind ? showCard(p) : install(p); }
 const offParts = () => Object.values(focus.car.parts).filter(p => !p.installed && p.zone === focus.zone && focus.card !== p && !taken(p) && open(p) && (!p.optional || canMod(focus.j) && stock(focus.j, p.slot).length));
 const loose = () => Object.values(focus.car.parts).some(p => p.zone === focus.zone && p.installed && open(p) && p.bolts.every(b => b.state === 'out'));
 const fitNext = () => (wrench === 'on' || (!sel && !loose())) && !focus.car.bolts.some(todo) && offParts().find(p => !blocker(p));
@@ -358,7 +414,7 @@ function showCard(p) {
   if (p.bad) focus.j.found.push(p.kind);
   const e = $('#card'); e.className = p.bad ? 'bad' : ''; e.style.display = 'block'; e.children[0].textContent = `${p.name}：${p.swap ? '你換過的' : p.stolen ? '被偷走了' : p.isNew ? '新品' : p.bad ? '壞了' : '正常'}`; e.children[1].textContent = p.isNew ? { used: '看得出來經歷過很多事。', mod: '會發亮，還貼了三張贊助貼紙。' }[p.tier] || '亮晶晶，還有塑膠味。' : p.stolen ? '只剩下空氣，連螺絲都沒留。' : p.bad ? K.bad : K.good;
   const d = e.children[2]; d.innerHTML = ''; const btn = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; b.className = c || ''; b.onclick = q => { if (!q.isTrusted || performance.now() - cardAt > 350) f(); }; d.append(b); }; // 卡片剛跳出來時，還按著大按鈕的手指不算數
-  const fit = t => { if (p.bad && !p.stolen && !focus.j.own) G.scrap[p.kind] = (G.scrap[p.kind] || 0) + 1; p.swap = null; p.setBad(false); p.isNew = true; p.tier = t; if (p.stolen) { p.stolen = false; p.bolts.forEach(b => { b.state = 'out'; b.tight = 1; }); } if (G.hot[p.kind] > 0 && t !== 'std') { G.hot[p.kind]--; if (focus.j.victim) focus.j.same = p.name; } sfx.coin(); install(p); save(); }, rush = Math.round(K.cost * 1.25 / 10) * 10;
+  const fit = t => { if (p.bad && !p.stolen && !focus.j.own) G.scrap[p.kind] = (G.scrap[p.kind] || 0) + 1; p.swap = null; p.setBad(false); p.isNew = true; p.tier = t; if (p.stolen) { p.stolen = false; p.bolts.forEach(b => { b.state = 'out'; b.tight = 1; }); } if (G.hot[p.kind] > 0 && t !== 'std') { G.hot[p.kind]--; if (focus.j.victim) focus.j.same = p.name; } sfx.coin(); install(p); save(); }, rush = Math.round(K.cost / 10) * 10; // 叫外送就是原價
   const mayFit = blocker(p), first = !G.tut && !focus.j.steal; // 第一單只給一個選項
   cardAt = performance.now();
   if (p.bad) {
@@ -439,13 +495,13 @@ function cands(far = 0) {
   if (rc && rc.car.root.visible) { const c = rc.car.root.position; add('rc', rc.car.root, c, 3, (E, hit) => raceActs(E, hit || V(me.x, .7, me.z)), { solo: 1, car: rc.car }); }
   for (const s of spots) add('spot' + s.p.name, s.man.g, s.man.g.position, 3.5, E => [E(`跟${s.p.name}說話`, () => { talkTo = s.man.g; say(s.p.name, `我的車拋錨了啦！${s.line}你有拖車嗎？`, [{ t: '我去開拖車來' }]); })], { who: 1 });
   if (!away) for (const f of folks) if (f.man.g.visible) add('folk' + f.name, f.man.g, f.man.g.position, 3.2, E => [E('聊兩句', () => { talkTo = f.man.g; say(f.name, f.lines[f.i++ % f.lines.length], [{ t: '哈哈' }]); })], { who: 1 });
-  if (lampGuy && lampGuy.g.visible) add('lampguy', lampGuy.g, lampGuy.g.position, 3.2, E => [E('跟路燈哥說話', () => { talkTo = lampGuy.g; say('路燈哥', LAMPSAY[lampN++ % LAMPSAY.length], [{ t: '了解' }]); })], { who: 1 });
+  if (lampGuy && lampGuy.g.visible) add('lampguy', lampGuy.g, lampGuy.g.position, 3.2, E => [E(owed() ? '跟路燈哥拿情報' : '跟路燈哥說話', () => { talkTo = lampGuy.g; if (owed()) return takeTips(); say('路燈哥', LAMPSAY[lampN++ % LAMPSAY.length], [{ t: '了解' }]); })], { who: 1 });
   return out;
 }
 const canReach = (c, slack = 0) => Math.hypot(c.x - me.x, c.z - me.z) < c.r + slack && clearSight(me.x, me.z, c.x, c.z, solid());
 function inReach() {
   const l = cands().filter(c => canReach(c)); if (!l.length) return l;
-  cam.updateMatrixWorld(); ray.setFromCamera(v2.set(0, 0), cam); ray.far = 9; const h = ray.intersectObjects(l.map(c => c.o), true)[0]; ray.far = Infinity; let hitC = null; if (h) { let q = h.object; while (q && !(hitC = l.find(c => c.o === q))) q = q.parent; }
+  cam.updateMatrixWorld(); ray.setFromCamera(v2.set(-2 * shiftX / innerWidth, 0), cam); ray.far = 9; const h = ray.intersectObjects(l.map(c => c.o), true)[0]; ray.far = Infinity; let hitC = null; if (h) { let q = h.object; while (q && !(hitC = l.find(c => c.o === q))) q = q.parent; }
   const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
   for (const c of l) { const dx = c.x - me.x, dz = c.z - me.z, d = Math.hypot(dx, dz); c.d = d; c.near = d < 1.75; c.hit = c === hitC ? h.point : null; c.score = d - (d > .1 ? (dx * fx + dz * fz) / d : 1) * .8 - (c === hitC ? 1.6 : 0) - (c.id === lastCand ? .3 : 0) - (c.id === obj.want ? 3 : 0); }
   return l.sort((a, b) => a.score - b.score);
@@ -453,7 +509,7 @@ function inReach() {
 // 越修越髒：拆一顆螺絲、換一個零件就髒一點；洗手台洗掉，睡一覺也會乾淨
 function getDirty(n) { G.grime = Math.min(1, (G.grime || 0) + n); hero.man.dirty?.(G.grime); save(); }
 function washUp() { const was = G.grime || 0; G.grime = 0; hero.man.dirty?.(0); sfx.splash?.(); save(); toast(was > .6 ? '水變成黑的。臉終於看得到了' : was > .04 ? '乾淨了，又是一條好漢' : '已經很乾淨了，再洗會脫皮'); }
-const thingActs = (E, k) => ({ shop: () => [E('用電腦', pc)], bed: () => [E(G.time >= 1080 ? '睡到明天早上' : '躺一下', () => G.time >= 1080 ? sleep() : toast('才幾點，客人會以為你倒店'))], radio: () => [E(radioOn ? '關收音機' : '開收音機', () => { radioOn = A.radio(); radioT = 6; toast(radioOn ? '現在播放：夜市牛排之歌' : '安靜了，聽得到鄰居罵小孩'); })], cat: () => [E('摸貓', () => { sfx.meow(); toast(pick(['貓瞇起眼睛', '貓給你一個白眼', '貓決定再讓你摸三秒'])); })], sink: () => [E(G.grime > .04 ? '洗手洗臉' : '洗手', washUp)], tea: () => [E('喝茶', () => { sfx.good(); toast('回甘。精神好多了'); })] }[k]());
+const thingActs = (E, k) => ({ shop: () => [E('用電腦', () => { if (!G.seen.pc) { G.seen.pc = 1; toast('電腦裡的東西都搬到手機了，以後隨身帶著', 4); } pc(); })], bed: () => [E(G.time >= 1080 ? '睡到明天早上' : '躺一下', () => G.time >= 1080 ? sleep() : toast('才幾點，客人會以為你倒店'))], radio: () => [E(radioOn ? '關收音機' : '開收音機', () => { radioOn = A.radio(); radioT = 6; toast(radioOn ? '現在播放：夜市牛排之歌' : '安靜了，聽得到鄰居罵小孩'); })], cat: () => [E('摸貓', () => { sfx.meow(); toast(pick(['貓瞇起眼睛', '貓給你一個白眼', '貓決定再讓你摸三秒'])); })], sink: () => [E(G.grime > .04 ? '洗手洗臉' : '洗手', washUp)], tea: () => [E('喝茶', () => { sfx.good(); toast('回甘。精神好多了'); })] }[k]());
 function zoneActs(E, j, z) {
   if (j.steal) return stealActs(E, z); if (j.own) return ownActs(E, z); if (j.crew && !(j.ready > 0)) return [E(`叫${crewOf(j)?.name || '小弟'}停手，我來`, () => takeOver(j))]; if (z === 'tail') return [E('改車尾', () => enter(j, 'tail'))];
   if (z === 'hood') return [E('打開引擎蓋', () => enter(j, 'engine'))]; if (z.startsWith('wheel')) return [E(`修${j.car.parts[z].name}`, () => enter(j, z))];
@@ -507,7 +563,7 @@ function outside2(E) {
   const near = (p, r) => Math.hypot(p.x - me.x, p.z - me.z) < r, a = [];
   { const h = H.hides.find(h => near(h, 1.9)); if (h && (G.time >= 1140 || H.state !== 'calm')) return [E(`躲進${h.name}`, () => { hiding = h; sfx.rustle(); toast(h.line || pick(HIDE)); })]; }
   if (tow && near(tow.root.position, 3.3)) return [E('開拖車', () => freeDrive())];
-  if (!indoor() && Math.hypot(me.x, me.z) > 45 && !G.bag.length && H.state === 'calm') a.push(E('搭便車回車廠', () => fade('搭便車回車廠……', () => { hiding = null; me.x = 0; me.z = 7; me.yaw = 0; me.pitch = 0; }), 'F')); return a;
+  if (!indoor() && Math.hypot(me.x, me.z) > 45 && !G.bag.length && H.state === 'calm') a.push(E('搭便車回車廠', rideHome, 'F')); return a;
 }
 
 // ===== 拖吊車 =====
@@ -517,7 +573,7 @@ function setNav() { const l = targets(), t = l[nav % l.length]; if (drive && dri
 function newDrive(car, over) { return { car, v: 0, yaw: car.root.rotation.y, steer: 0, look: 0, lookP: 0, t: 0, par: 1e9, dist: 0, heat: 0, stall: 0, worst: null, off: false, shake: 0, r: { len: 0, pts: [] }, rt: 0, wob: [0, 0, 0, 0], brake: 1, flat: [], plug: false, leak: false, air: false, batt: 0, pop: 2, ...over }; }
 function freeDrive() {
   drive = newDrive(tow, { free: true, j: { damage: 0, birds: 0 }, link: null }); nav = 0; setNav(); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true); night.headlights(tow.root, tow.zf); lock();
-  toast(touch ? '左邊搖桿轉彎，右邊踩油門；點小地圖換目的地' : 'W 油門、S 煞車、A D 轉彎，N 換目的地', 4);
+  toast(touch ? '左邊搖桿轉彎，右邊踩油門' : 'W 油門、S 煞車、A D 轉彎，N 換目的地', 4);
 }
 function exitDrive(x, z, yaw) { const c = drive.car.root; if (drive.own) { G.own.at = [c.position.x, c.position.z, drive.yaw]; drive.car.body.rotation.set(0, 0, 0); } A.exhaust(null); tv.set(-1.75, 0, -.6); c.localToWorld(tv); me.x = x ?? tv.x; me.z = z ?? tv.z; me.yaw = yaw ?? drive.yaw; me.pitch = 0; drive = null; ring.visible = false; arrows.forEach(a => a.visible = false); A.engine(false); night.headlights(null); tow.beacon(false, 0); setMode('walk'); cam.fov = 70; cam.updateProjectionMatrix(); sfx.hood(); }
 function towActs(E) {
@@ -625,7 +681,7 @@ function crewDone(m, j) {
   const w = workers.get(m.id), bad = (t, id) => j.plan.mistakes.some(q => q.type === t && (!q.part || q.part === id));
   for (const id of j.faults) { const p = j.car.parts[id]; if (!p.bad && !p.stolen || bad('wrong', id)) continue; const t = bad('used', id) && G.inv[p.kind].used > 0 ? 'used' : 'std'; if (G.inv[p.kind][t] > 0) G.inv[p.kind][t]--; else cash(-Math.round(KINDS[p.kind].cost * 1.1), `${m.name}叫${KINDS[p.kind].name}`); if (!p.stolen) G.scrap[p.kind] = (G.scrap[p.kind] || 0) + 1; p.stolen = false; p.setBad(false); p.installed = true; p.isNew = true; p.tier = t; p.group.visible = true; p.bolts.forEach(b => { b.state = 'in'; b.tight = bad('loose', id) ? .5 : 1; b.mesh.visible = true; look(b); }); }
   for (const q of j.plan.mistakes) if (q.type === 'dent') { j.damage += q.amount || 8; sfx.clank(); } m.exp += j.plan.gain; j.car.hood.rotation.x = 0; lift(j, false); w.work(null); j.ready = 60; m.st = 'ready'; m.doing = '等你驗收';
-  const c = j.car.root.position; walkW(w, c.x - 1.9, c.z + j.car.L / 2 + .8, () => w.face(0)); w.bubble(lines(m, 'done'), 5); sfx.good(); toast(`${m.name}：${j.p.name}的車修好了，來驗收`, 5); save();
+  const c = j.car.root.position; walkW(w, c.x - 1.9, c.z + j.car.L / 2 + .8, () => w.face(0)); w.bubble(lines(m, 'done'), 5); sfx.good(); note('crew', m.name, `${j.p.name}的車修好了，來驗收`, 'msg:crew:' + m.id); save();
 }
 function crewDeliver(m, j) {
   const w = workers.get(m.id); j.ready = 0; m.st = 'deliver'; m.doing = `交車給${j.p.name}`; w.bubble(lines(m, 'auto'), 3); if (mark && mark === j) mark = null;
@@ -698,7 +754,7 @@ function trackActs(E) {
   if (n(s.stand, 3)) return [E('坐一下看海', () => { sfx.good(); toast(pick(['海風很鹹，跟我們的成績一樣有味道', '看台阿伯說：最後一彎要晚一點煞車', '海鷗在看你的香腸']), 4); })];
   if (n(rc ? rc.car.root.position : s.garage, 4)) return [E('載賽車回車廠', leaveTrack, 'F')]; return [];
 }
-function ready(f) { if (!rc) return toast('還沒有賽車，先到電腦的「車隊」買一台', 4); const w = G.racecar.bad.find(id => id.startsWith('wheel')); if (w) return toast(`${RCP[w][0]}還沒裝回去，對著車按住裝`, 4); f(); }
+function ready(f) { if (!rc) return toast('還沒有賽車，用手機「人手」裡的車隊買一台', 4); const w = G.racecar.bad.find(id => id.startsWith('wheel')); if (w) return toast(`${RCP[w][0]}還沒裝回去，對著車按住裝`, 4); f(); }
 function signup() {
   const d = raceDay(G.day, G.wins), fee = Math.min(d.fee, G.money);
   ready(() => say('報名台', `「${d.name}」，六台車跑三圈，一定要進站一次。報名費 ${nt(fee)}，第一名 ${nt(d.purse[0])}。誰要開？`, [{ t: '我自己開', fn: () => runRace(null) }, ...G.racers.slice(0, 2).map(r => ({ t: `派${r.name}（${nt(r.wage)}）`, fn: () => { if (G.money < fee) return toast('錢不夠'); runRace(r); } })), ...(G.racers.length > 2 ? [{ t: `派${G.racers[2].name}`, fn: () => runRace(G.racers[2]) }] : []), { t: '我再想想' }].slice(0, 5)));
@@ -710,7 +766,7 @@ function runRace(driver, practice) {
     racing = { driver, practice, d, quit: 0, lines: 0 }; rc.car.root.visible = false; setMode('gp'); unlock(); viewer.reset(); if (!practice) track.crowd(.35 + fameLevel(G.fame).crowd * .65);
     R.start({ laps: 3, mode: practice ? 'practice' : 'race', best: practice ? G.ghost : null, strength, entrants: [{ name: driver ? driver.name : '你', team: '什麼都修車隊', color: o.color, no: o.no, base: o.base, player: !driver, ours: true, driver: driver ? { ...driver, ...effective(driver) } : null, car: st }, ...(practice ? [] : pickRivals(5, strength))], onEvent: raceEvent, onFinish: raceDone });
     A.engine(!driver); if (!driver) A.exhaust('cannon'); orders();
-  }, () => { if (!driver) lock(); toast(practice ? (touch ? '搖桿轉彎，右邊油門；跑滿三圈或隨時結束' : 'WASD 開車，空白鍵手煞車，V 換視角，R 回賽道') : driver ? '你是站長：按 1 衝、2 省、3 進站' : touch ? '搖桿轉彎，右邊油門；記得進站一次' : 'WASD 開車，空白鍵手煞車，V 換視角，B 進站；記得進站一次', 5); });
+  }, () => { if (!driver) lock(); toast(practice ? (touch ? '搖桿轉彎，右邊油門；跑滿三圈或隨時結束' : 'WASD 開車，空白鍵手煞車，V 換視角，R 回賽道') : driver ? (touch ? '你是站長：用下面的按鈕指揮他' : '你是站長：按 1 衝、2 省、3 進站') : touch ? '搖桿轉彎，右邊油門；記得進站一次' : 'WASD 開車，空白鍵手煞車，V 換視角，B 進站；記得進站一次', 5); });
 }
 function orders() { // 站長指令與退出
   const e = $('#orders'), r = racing; e.innerHTML = ''; const b = (t, f, c) => { const x = document.createElement('button'); x.textContent = t; if (c) x.className = c; x.onclick = () => { f(x); x.blur(); }; e.append(x); return x; };
@@ -807,7 +863,7 @@ function settleMod(j) {
 
 // ===== 晚上：順手牽車 =====
 const addHeat = n => { G.heat = clamp(Math.round(G.heat + n), 0, 100); save(); };
-function newNight() { G.known = {}; G.bookings = rollBookings(G.day, { people: PEOPLE, cars: CARS, served: G.served }); H.newDay(G.day, { avoid: spots.map(s => ({ x: s.D.x, z: s.D.z })) }); }
+function newNight() { { const back = Object.values(G.tips).reduce((n, t) => n + t.cost, 0); G.tips = {}; if (back) { cash(back, '路燈哥退錢'); note('bulb', '路燈哥', '天亮了你還沒來，錢退你', 'book'); } } G.known = {}; G.bookings = rollBookings(G.day, { people: PEOPLE, cars: CARS, served: G.served }); H.newDay(G.day, { avoid: spots.map(s => ({ x: s.D.x, z: s.D.z })) }); }
 function stealActs(E, z) {
   const j = mark, e = j.e; if (H.state === 'chase') return []; if (G.time < 1140) return [E('看一下這台車', () => toast(`${e.owner}的${e.spec.name}。大白天的，整條街都在看你`))];
   const F = E('開引擎蓋找零件', () => enter(j, 'engine'), 'F');
@@ -862,13 +918,13 @@ function nightTick(dt) {
   if (demoT > 0) { demoT -= dt; A.rev(demoT > 1.4 ? .75 : demoT > .7 ? .25 : .9, 1, true); if (demoT <= 0) { A.engine(false); A.exhaust(null); } }
   // 按住型互動（噴漆、撬門）
   const a = mode === 'walk' && acts.find(a => a.done), on = !!(a && keys.KeyE);
-  if (on) { if (actOn && actOn.label !== a.label) actOn = null; if (!actOn) { actOn = a; holdT = a.keep ? a.keep.prog || 0 : 0; } holdT += dt; const q = clamp(holdT / a.hold, 0, 1), i = $('#acts i'); actOn.tick(dt, q); if (i) i.style.width = q * 100 + '%'; if (q >= 1) { const f = actOn; actOn = null; holdT = 0; keys.KeyE = false; actKey = ''; f.done(); } }
-  else if (actOn) { if (actOn.keep) actOn.keep.prog = holdT; actOn.stop(); actOn = null; holdT = 0; const i = $('#acts i'); if (i) i.style.width = 0; }
+  if (on) { if (actOn && actOn.label !== a.label) actOn = null; if (!actOn) { actOn = a; holdT = a.keep ? a.keep.prog || 0 : 0; } holdT += dt; const q = clamp(holdT / a.hold, 0, 1); actOn.tick(dt, q); prog(q); if (q >= 1) { const f = actOn; actOn = null; holdT = 0; keys.KeyE = false; actKey = ''; f.done(); } }
+  else if (actOn) { if (actOn.keep) actOn.keep.prog = holdT; actOn.stop(); actOn = null; holdT = 0; prog(0); }
   // 預約的客人
   if (mode === 'walk' && !drive) for (const b of G.bookings) {
     const t = b.hour * 60; if (G.time < t || b.status === 'done' || b.status === 'here') continue; if (b.status === 'new') { b.status = 'no'; continue; } if (b.status !== 'yes') continue;
-    const bay = freeBay(); if (bay !== undefined && Math.hypot(me.x, me.z) < 40 && !G.bag.length && !G.jobs.some(j => j && (j.state === 'ask' || j.state === 'drivein'))) { bookIn(b, bay); toast(`${b.who}來改車了`); break; }
-    if (!b.told) { b.told = 1; toast(bay === undefined ? `${b.who}到了，可是車位滿了，快把車修完` : `${b.who}到車廠門口了，等你一小時`, 5); } if (G.time > t + 60) { b.status = 'missed'; G.starSum = Math.max(G.served, G.starSum - 1); toast(`${b.who}等不到人，回家看電視了`); }
+    const bay = freeBay(); if (bay !== undefined && Math.hypot(me.x, me.z) < 40 && !G.bag.length && !G.jobs.some(j => j && (j.state === 'ask' || j.state === 'drivein'))) { bookIn(b, bay); note('msg', b.who, '我到了，在車廠等你', 'jobs'); break; }
+    if (!b.told) { b.told = 1; note('msg', b.who, bay === undefined ? '我到了，可是車位滿了耶' : '我到車廠門口了，等你一小時', 'msg', true); } if (G.time > t + 60) { b.status = 'missed'; G.starSum = Math.max(G.served, G.starSum - 1); toast(`${b.who}等不到人，回家看電視了`); }
   }
   // 路邊的車
   if (!drive && !focus) { const e = H.near(me, 5.5); if (!e || !e.car) mark = null; else if (!mark || mark.car !== e.car) mark = { steal: true, e, car: e.car, p: { name: e.owner }, bay: -1, faults: [], ks: [], found: [], state: 'mark' }; }
@@ -904,7 +960,7 @@ function morning() {
   if (G.crew.length) { const r = payCrew(G.crew, G.money); if (r.paid) cash(-r.paid, '發薪水'); for (const e of r.events.slice(0, 1)) q.push(n => say(G.crew.find(m => m.id === e.id)?.name || '小弟', e.text, [{ t: '拍謝拍謝', fn: n }])); if (r.paid && !r.unpaid.length) q.push(n => { toast(`發薪水 −${nt(r.paid)}`, 3); n(); }); }
   for (const m of G.crew) if (m.ran) { m.ran = 0; q.push(n => say(m.name, lines(m, 'sorry'), [{ t: '早餐留下，人去上班', fn: n }])); }
   { const i = G.swaps.findIndex(s => Math.random() < s.q); const c = G.swaps[i]; G.swaps = []; const p = c && PEOPLE.find(p => p.name === c.who); if (p) q.push(n => trouble(p, c.cost, c.crew ? `你們家${c.crew}把我的零件換掉了！` : pick(CATCH2), r => { if (r !== 'win') G.starSum = Math.max(G.served, G.starSum - 2); save(); n(); })); }
-  const next = () => { const f = q.shift(); f ? f(next) : toast(`第 ${G.day} 天，開門做生意${G.bookings.length ? '。電腦有新的預約' : ''}`, 4); }; next();
+  const next = () => { const f = q.shift(); f ? f(next) : (toast(`第 ${G.day} 天，開門做生意`, 3), G.bookings.length && note('msg', G.bookings.length > 1 ? `${G.bookings.length} 則預約` : G.bookings[0].who, '想晚上來改車，可以嗎？', 'msg'), G.ad && G.applicants.length && note('crew', '有人來應徵', G.applicants.map(a => a.name).join('、') + '在等面試', 'crew:apply')); }; next();
 }
 
 // ===== 日夜 =====
@@ -916,12 +972,18 @@ function sleep(forced) {
     for (const j of G.jobs) if (j && j.wait && j.state === 'repair') { j.wait = false; j.man.g.visible = false; j.walkId = -1; j.walking = false; } for (const j of G.jobs) if (j && j.state === 'ask') { j.askP = 1; j.warned = 0; } G.next = G.next.map(t => Math.max(t, 4)); radioT = 5; hud(); save();
   }, () => { lock(); morning(); });
 }
-let actKey = '', acts = [], holdT = 0;
-function drawActs() {
-  acts = actions(); const k = acts.map(a => a.key + a.label).join('|');
-  if (k !== actKey) { actKey = k; const e = $('#acts'); e.innerHTML = ''; holdT = 0; if (touch) keys.KeyE = false; acts.forEach((a, i) => { const b = document.createElement('button'); b.innerHTML = `<kbd>${a.key}</kbd>${esc(a.label)}<i></i>`; b.tabIndex = -1; b.onpointerdown = ev => { ev.preventDefault(); if (a.hold) keys.KeyE = true; else run(a.key); }; b.onpointerup = b.onpointerleave = () => { if (a.hold) keys.KeyE = false; }; e.append(b); }); }
+let actKey = '', acts = [], holdT = 0, turnKey = '';
+const ICON = [[/路燈哥|說話|說|聊|請貓|打給/, 'talk'], [/發動|開拖車|開去還|開車|上車|載/, 'car'], [/躲/, 'hide'], [/出來|下車|棄車|撬門|離開/, 'door'], [/拖走|推進/, 'truck'], [/噴|裝|修|引擎|車尾|換|撿|拆/, 'wrench'], [/報名|練習|比賽/, 'flag'], [/電腦/, 'phone'], [/交/, 'check'], [/收音機/, 'sound']];
+const actIcon = t => (ICON.find(([r]) => r.test(t)) || [0, 'check'])[1];
+function prog(q) { const b = $('#acts .hold'); if (b) b.style.setProperty('--p', q); }
+function drawActs() { // 第一個是大按鈕，其他疊在上面；旁邊沒事做的時候，大按鈕變成「帶我過去」
+  acts = actions(); const go = !acts.length && mode === 'walk' && !busy && !hiding && (obj.can && obj.p && Math.hypot(obj.p.x - me.x, obj.p.z - me.z) > 2.6 || auto), l = go ? [{ key: 'T', label: auto ? '停下來' : '帶我過去', go }] : acts, k = l.map(a => a.key + a.label).join('|');
+  if (k === actKey) return; actKey = k; const e = $('#acts'); e.innerHTML = ''; holdT = 0; if (touch) keys.KeyE = false;
+  const box = document.createElement('div'); box.className = 'alts';
+  l.forEach((a, i) => { const b = document.createElement('button'); b.className = i ? 'alt' : 'act' + (a.hold ? ' hold' : '') + (a.go ? ' go' : ''); b.innerHTML = (i ? '' : '<span class="act-ring"></span>') + ic(a.go ? 'walk' : actIcon(a.label)) + `<span class="${i ? '' : 'act-label'}">${esc(a.label)}</span><kbd>${a.key}</kbd>`; b.tabIndex = -1; b.onpointerdown = ev => { ev.preventDefault(); if (a.hold) keys.KeyE = true; else if (a.go) { sfx.click(); followGoal(); } else run(a.key); }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (a.hold) keys.KeyE = false; }; (i ? box : e).append(b); });
+  if (box.children.length) e.prepend(box);
 }
-function run(k) { const a = acts.find(a => a.key === k); if (a && a.fn && !busy) { sfx.click(); a.fn(); } }
+function run(k) { const a = acts.find(a => a.key === k); if (a && a.fn && !busy && !(phone && phone.on)) { sfx.click(); a.fn(); } }
 
 // ===== 開車還車 =====
 function nearestRoad(x, z) { let b = null; for (let a = 0; a < 9; a++) for (const c of LINKS[a]) if (c > a) { const p = NODES[a], q = NODES[c], qx = clamp(x, p.x, q.x), qz = clamp(z, p.z, q.z), d = Math.hypot(x - qx, z - qz); if (!b || d < b.d) b = { d, x: qx, z: qz, a, b: c }; } return b; }
@@ -963,7 +1025,7 @@ function driveTick(dt) {
   const road = nearestRoad(p.x, p.z), rough = road.d > RW + .8 && !(Math.abs(p.x) < 5 && p.z < 14); if (rough) { max = Math.min(max, 7); if (Math.abs(d.v) > 2) d.shake = Math.max(d.shake, .012); }
   if (d.leak && !d.stall) { d.heat += dt * (gas ? 1 : .5); if (d.heat > 8 && Math.random() < dt * 5) puff(c, 0xffffff, 'front', 1); if (d.heat > 17) { d.stall = 1.5; d.heat = 5; sfx.hiss(); toast('水溫爆表！等一下再發動'); } }
   if (d.batt && d.dist > d.batt && !d.stall) { d.stall = 1.5; d.batt = d.dist + 90; toast('電瓶樁頭鬆了，熄火'); sfx.sad(); }
-  if (d.stall) { gas = 0; if (keys.KeyE) { holdT += dt; if (Math.random() < dt * 5) sfx.crank(); if (holdT > d.stall) { d.stall = 0; holdT = 0; sfx.good(); toast('發動了！'); } } else holdT = 0; const i = $('#acts i'); if (i) i.style.width = clamp(holdT / 1.5, 0, 1) * 100 + '%'; }
+  if (d.stall) { gas = 0; if (keys.KeyE) { holdT += dt; if (Math.random() < dt * 5) sfx.crank(); if (holdT > d.stall) { d.stall = 0; holdT = 0; sfx.good(); toast('發動了！'); } } else holdT = 0; prog(clamp(holdT / 1.5, 0, 1)); }
   if (d.off) { gas = 0; br = Math.max(br, .5); }
   if (gas && d.v < max) d.v += acc * gas * dt * (1 - Math.max(0, d.v) / max * .6); if (d.v > max) d.v -= (d.v - max) * dt * 2;
   if (br) { if (d.v > .15) { d.v = Math.max(0, d.v - 13 * d.brake * br * dt); if (d.brake < 1 && d.v > 4 && Math.random() < dt * 1.6) sfx.squeal(); } else if (on && !d.stall && !d.off) d.v = Math.max(-4, d.v - 3.5 * dt); }
@@ -985,7 +1047,7 @@ function driveTick(dt) {
   // 導航
   d.rt -= dt; if (d.rt < 0) { d.rt = .3; d.r = d.D ? route(p.x, p.z, d.D) : { len: 0, pts: [] }; }
   if (d.link) tickTow(d.link, dt); if (d.car === tow) tow.beacon(!!d.link || spots.some(s => Math.hypot(s.car.root.position.x - p.x, s.car.root.position.z - p.z) < 25), T);
-  const gap = d.D ? Math.hypot(p.x - d.D.stop.x, p.z - d.D.stop.z) : 1e9; d.near = gap < 6.5; $('#navtext').textContent = d.free ? (d.D ? `${d.dname} ${Math.round(d.r.len)} 公尺` : '自由行駛') : d.near ? '停好，準備交車' : `${PLACES[d.j.p.home]} ${Math.round(d.r.len)} 公尺`;
+  const gap = d.D ? Math.hypot(p.x - d.D.stop.x, p.z - d.D.stop.z) : 1e9; d.near = gap < 6.5; d.say = d.free ? d.D ? d.dname : '自由行駛' : d.near ? '停好，準備交車' : `開去${PLACES[d.j.p.home]}`; d.far = d.D && !d.near ? `${Math.round(d.r.len)} 公尺` : '';
   let left = 5, seg = 0, i = 0; const P = [{ x: p.x, z: p.z }, ...d.r.pts.slice(1)]; for (const a of arrows) a.visible = false;
   for (let s = 0; s < P.length - 1 && i < arrows.length; s++) { const a = P[s], b = P[s + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < .1) continue; const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L; while (left < L && i < arrows.length) { const m = arrows[i++], ph = (T * 3) % 7 * 0; m.visible = true; m.position.set(a.x + ux * (left + ph) - (s ? uz * 1.6 : 0), .07, a.z + uz * (left + ph) + (s ? ux * 1.6 : 0)); m.rotation.y = Math.atan2(-ux, -uz); left += 7; } left -= L; }
   $('#kmh').textContent = Math.round(Math.abs(d.v) * 3.6); $('#cond').textContent = d.hot ? '別人的車' : d.own ? '自己的車' : d.free ? (d.link ? '拖吊中' : '拖吊車') : `車況 ${Math.round(100 - d.j.damage)}%` + (d.car.cargo.length ? `　雞 ${d.j.birds} 隻` : ''); drawMap();
@@ -994,10 +1056,17 @@ function driveTick(dt) {
 const mc = $('#map').getContext('2d');
 function drawMap() {
   const d = drive || { yaw: me.yaw, r: { pts: [] } }, p = drive ? d.car.root.position : me, k = 1.75; mc.save(); mc.clearRect(0, 0, 300, 300); mc.translate(150, 175); mc.rotate(d.yaw); mc.scale(k, k); mc.translate(-p.x, -p.z);
-  mc.fillStyle = '#d9d0bf'; mc.fillRect(-90, 0, 180, 176); mc.strokeStyle = '#5b6066'; mc.lineWidth = 10; mc.lineCap = 'square'; for (const z of RZ) { mc.beginPath(); mc.moveTo(-80, z); mc.lineTo(80, z); mc.stroke(); } for (const x of RX) { mc.beginPath(); mc.moveTo(x, 18); mc.lineTo(x, 158); mc.stroke(); }
-  mc.strokeStyle = '#ffd83a'; mc.lineWidth = 5; mc.lineJoin = 'round'; mc.beginPath(); d.r.pts.forEach((q, i) => i ? mc.lineTo(q.x, q.z) : mc.moveTo(p.x, p.z)); mc.stroke();
-  mc.fillStyle = '#1556a6'; mc.fillRect(-9, -7, 18, 13); for (const s of spots) { mc.fillStyle = '#e8720c'; mc.beginPath(); mc.arc(s.D.x, s.D.z, 5, 0, TAU); mc.fill(); } if (G.time >= 1080) for (const e of H.list) if (!e.gone && G.known[e.id]) { mc.fillStyle = '#ffd83a'; mc.strokeStyle = '#3b1a00'; mc.lineWidth = 2; mc.fillRect(e.x - 5, e.z - 5, 10, 10); mc.strokeRect(e.x - 5, e.z - 5, 10, 10); } if (H.state !== 'calm' || G.time >= 1140) for (const c of H.cops) { if (H.state === 'calm' && Math.hypot(c.x - p.x, c.z - p.z) > 45) continue; mc.fillStyle = Math.sin(T * 9) > 0 ? '#d2281f' : '#2f7bff'; mc.beginPath(); mc.arc(c.x, c.z, 6, 0, TAU); mc.fill(); } if (mine && !d.own) { mc.fillStyle = '#25c777'; mc.fillRect(mine.car.root.position.x - 4, mine.car.root.position.z - 4, 8, 8); } if (d.D) { mc.fillStyle = '#d2281f'; mc.beginPath(); mc.arc(d.D.stop.x, d.D.stop.z, 6, 0, TAU); mc.fill(); } mc.restore();
+  mapInk(mc, d, p); mc.restore();
   mc.fillStyle = '#d2281f'; mc.strokeStyle = '#fff'; mc.lineWidth = 4; mc.beginPath(); mc.moveTo(150, 155); mc.lineTo(165, 190); mc.lineTo(150, 182); mc.lineTo(135, 190); mc.closePath(); mc.stroke(); mc.fill();
+}
+function townMap(c) { // 手機裡的大地圖：整個小鎮，車廠在上面
+  const g = c.getContext('2d'), W = c.width, k = W / 180, p = drive ? drive.car.root.position : me, yaw = drive ? drive.yaw : me.yaw; if (away) { g.clearRect(0, 0, W, W); return track.drawMap(g, W, W, [{ x: me.x, z: me.z, color: '#d2281f', me: true }]); }
+  g.save(); g.clearRect(0, 0, W, W); g.scale(k, k); g.translate(90, 12); mapInk(g, drive || { r: { pts: [] } }, p, true); g.translate(p.x, p.z); g.rotate(-yaw); g.fillStyle = '#fff'; g.strokeStyle = '#d2281f'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(0, 3); g.lineTo(-5, 6); g.closePath(); g.fill(); g.stroke(); g.restore();
+}
+function mapInk(mc, d, p, big) {
+  mc.fillStyle = '#26394c'; mc.fillRect(-90, -12, 180, 188); mc.strokeStyle = '#8595a6'; mc.lineWidth = 10; mc.lineCap = 'square'; for (const z of RZ) { mc.beginPath(); mc.moveTo(-80, z); mc.lineTo(80, z); mc.stroke(); } for (const x of RX) { mc.beginPath(); mc.moveTo(x, 18); mc.lineTo(x, 158); mc.stroke(); }
+  mc.strokeStyle = '#ffd83a'; mc.lineWidth = 5; mc.lineJoin = 'round'; mc.beginPath(); d.r.pts.forEach((q, i) => i ? mc.lineTo(q.x, q.z) : mc.moveTo(p.x, p.z)); mc.stroke();
+  mc.fillStyle = '#1556a6'; mc.fillRect(-9, -7, 18, 13); if (!big) for (const s of spots) { mc.fillStyle = '#e8720c'; mc.beginPath(); mc.arc(s.D.x, s.D.z, 5, 0, TAU); mc.fill(); } if (!big && G.time >= 1080) for (const e of H.list) if (!e.gone && G.known[e.id]) { mc.fillStyle = '#ffd83a'; mc.strokeStyle = '#3b1a00'; mc.lineWidth = 2; mc.fillRect(e.x - 5, e.z - 5, 10, 10); mc.strokeRect(e.x - 5, e.z - 5, 10, 10); } if (H.state !== 'calm' || G.time >= 1140) for (const c of H.cops) { if (H.state === 'calm' && Math.hypot(c.x - p.x, c.z - p.z) > 45) continue; mc.fillStyle = Math.sin(T * 9) > 0 ? '#d2281f' : '#2f7bff'; mc.beginPath(); mc.arc(c.x, c.z, 6, 0, TAU); mc.fill(); } if (!big && mine && !d.own) { mc.fillStyle = '#25c777'; mc.fillRect(mine.car.root.position.x - 4, mine.car.root.position.z - 4, 8, 8); } if (d.D) { mc.fillStyle = '#d2281f'; mc.beginPath(); mc.arc(d.D.stop.x, d.D.stop.z, 6, 0, TAU); mc.fill(); }
 }
 function c0(d) { const j = d.link.j; d.car.root.rotation.y = d.yaw; detach(d.link); d.link = attach(d.car, j.car); d.link.j = j; }
 function unstick() { const d = drive; if (!d || mode !== 'drive' || busy) return; const p = d.car.root.position, r = nearestRoad(p.x, p.z), n = d.r.pts[1] || { x: r.x, z: r.z + 1 }; if (d.link) { d.v = 0; p.x = r.x; p.z = r.z; d.yaw = Math.atan2(-(n.x - r.x), -(n.z - r.z)); c0(d); return; } p.x = r.x; p.z = r.z; d.yaw = Math.atan2(-(n.x - r.x), -(n.z - r.z)); d.v = 0; toast('拖回路中間'); }
@@ -1047,10 +1116,12 @@ function goHome(j, driven) {
 
 // ===== 輸入 =====
 addEventListener('keydown', e => {
-  if (e.repeat) return; keys[e.code] = true; if (/^(Arrow|Space)/.test(e.code) && mode !== 'title') e.preventDefault();
-  if (mode === 'dialog' && $('#pc').classList.contains('up')) { if (/Escape|KeyQ/.test(e.code)) closePC(); return; }
+  const inPhone = phone && phone.on && $('#phone').contains(e.target); if (inPhone && e.target.tagName === 'INPUT') return;
+  if (e.code === 'Tab' && phone && PHONE_OK.includes(mode) && !busy) { e.preventDefault(); if (!e.repeat) phone.toggle(); return; }
+  if (e.repeat) return; if (phone && phone.on && /^(Escape|KeyQ)$/.test(e.code)) return phone.close(); if (phone && phone.on && /^Key[EFGTV]$/.test(e.code)) return; // 看手機時只有走路鍵有用
+  keys[e.code] = true; if (/^(Arrow|Space)/.test(e.code) && mode !== 'title' && !inPhone) e.preventDefault();
   if (mode === 'dialog') { if (sayDone && /Space|Enter|KeyE/.test(e.code)) { e.preventDefault(); return sayDone(); } const m = /^(Digit|Numpad)([1-4])$/.exec(e.code), b = $('#say').style.display === 'block' ? $('#say').querySelectorAll('button') : []; if (m && b[m[2] - 1]) b[m[2] - 1].click(); else if (/KeyE/.test(e.code)) { if (b[0]) b[0].click(); else if ($('#panel').classList.contains('up')) $('#ok')?.click(); } return; }
-  if (e.code === 'KeyE') run('E'); if (e.code === 'KeyF') run('F'); if (e.code === 'KeyG') run('G'); if (mode === 'walk' && e.code === 'KeyV') nextView(); if (mode === 'focus') { if (e.code === 'KeyQ' || e.code === 'Escape') leaveFocus(); if (e.code === 'Tab' || e.code === 'KeyR') { e.preventDefault(); if (!held) tool(wrench === 'on' ? 'off' : 'on'); } } if (mode === 'drive' && e.code === 'KeyR') unstick(); if ((mode === 'drive' || mode === 'gp' && !racing.driver) && e.code === 'KeyV') nextView(); if (mode === 'gp' && racing && racing.driver) { const n = { Digit1: 'push', Digit2: 'save', Digit3: 'box' }[e.code]; if (n) R.order(n); } if (mode === 'gp' && racing && !racing.driver) { if (e.code === 'KeyR') R.reset(); if (e.code === 'KeyB') R.order('box'); } if (mode === 'drive' && e.code === 'KeyN' && drive.free) { nav++; setNav(); sfx.click(); }
+  if (e.code === 'KeyE') run('E'); if (e.code === 'KeyF') run('F'); if (e.code === 'KeyG') run('G'); if (e.code === 'KeyT' && mode === 'walk') doGoal(); if (mode === 'walk' && e.code === 'KeyV') nextView(); if (mode === 'focus') { if (e.code === 'KeyQ' || e.code === 'Escape') leaveFocus(); if (e.code === 'Tab' || e.code === 'KeyR') { e.preventDefault(); if (!held) tool(wrench === 'on' ? 'off' : 'on'); } } if (mode === 'drive' && e.code === 'KeyR') unstick(); if ((mode === 'drive' || mode === 'gp' && !racing.driver) && e.code === 'KeyV') nextView(); if (mode === 'gp' && racing && racing.driver) { const n = { Digit1: 'push', Digit2: 'save', Digit3: 'box' }[e.code]; if (n) R.order(n); } if (mode === 'gp' && racing && !racing.driver) { if (e.code === 'KeyR') R.reset(); if (e.code === 'KeyB') R.order('box'); } if (mode === 'drive' && e.code === 'KeyN' && drive.free) { nav++; setNav(); sfx.click(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; }); 
 // 切走 App、跳通知、鎖螢幕時，手機可能不會送「手指離開」，全部當作放開
@@ -1077,7 +1148,7 @@ view.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && !touch) { touch = true; body.classList.add('touch'); }
   if (busy) return; if (mode === 'focus') return focusDown(e.clientX, e.clientY);
   if (e.pointerType === 'touch') return; if (mode === 'walk') click = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0, was: document.pointerLockElement === view };
-  if ((['walk', 'chase', 'drive'].includes(mode) || racing && !racing.driver && !pitGame.active) && document.pointerLockElement !== view) { lp = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); }
+  if ((['walk', 'chase', 'drive'].includes(mode) || racing && !racing.driver && !pitGame.active) && document.pointerLockElement !== view) { lp = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); } // 手機開著時不鎖滑鼠，按住拖曳看四周
 });
 addEventListener('pointermove', e => {
   if (held) { return; }
@@ -1085,13 +1156,13 @@ addEventListener('pointermove', e => {
   if (mode === 'focus') view.style.cursor = screenPick(e.clientX, e.clientY) ? 'pointer' : '';
 });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (click && n === 'pointerup' && e.pointerType !== 'touch') { const c = click; click = null; if (performance.now() - c.t < 400 && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 8) c.was ? run('E') : tapAt(c.x, c.y); } turning = false; if (held) release(); if (lp && e.pointerId === lp.id) lp = null; });
+$('#gas').innerHTML = ic('gas') + '<span>油門</span>'; $('#brake').innerHTML = ic('brake') + '<span>煞車</span>'; $('#eye').innerHTML = ic('eye') + '<span></span><kbd>V</kbd>';
 for (const [id, k] of [['gas', 'gas'], ['brake', 'brake']]) { const b = $('#' + id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); ped[k] = 1; }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => ped[k] = 0; }
 { const b = $('#turn'); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); turnDown(); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { turning = false; }; }
-function nextView() { if (mode === 'walk') { toast('視角：' + hero.next(), 1.2); sfx.click(); setMode('walk'); return; } toast('視角：' + viewer.next(), 1.2); sfx.click(); $('#eye').textContent = viewer.name; }
-{ const b = $('#eye'); let t = 0; b.textContent = viewer.name; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); t = setTimeout(() => { t = 0; viewHold = true; }, 280); }; b.onpointerup = b.onpointercancel = e => { if (t) { clearTimeout(t); t = 0; if (e.type === 'pointerup') nextView(); } viewHold = false; b.blur(); }; b.onlostpointercapture = () => { clearTimeout(t); t = 0; viewHold = false; }; }
-$('#nav').onclick = () => { if (drive && drive.free) { nav++; setNav(); sfx.click(); } };
+function nextView() { if (mode === 'walk') { toast('視角：' + hero.next(), 1.2); sfx.click(); setMode('walk'); return; } toast('視角：' + viewer.next(), 1.2); sfx.click(); $('#eye span').textContent = viewer.name; }
+{ const b = $('#eye'); let t = 0; $('#eye span').textContent = viewer.name; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); t = setTimeout(() => { t = 0; viewHold = true; }, 280); }; b.onpointerup = b.onpointercancel = e => { if (t) { clearTimeout(t); t = 0; if (e.type === 'pointerup') nextView(); } viewHold = false; b.blur(); }; b.onlostpointercapture = () => { clearTimeout(t); t = 0; viewHold = false; }; }
+$('#nav').onclick = () => { if (phone && PHONE_OK.includes(mode) && !busy) phone.open('map'); $('#nav').blur(); };
 view.addEventListener('contextmenu', e => e.preventDefault());
-$('#help').onclick = () => mode !== 'dialog' && !focus && helpPanel(); $('#mute').onclick = e => { e.target.textContent = A.toggleMute() ? '聲音：關' : '聲音：開'; e.target.blur(); };
 
 // ===== 目標提示 =====
 let marker;
@@ -1106,9 +1177,9 @@ function lesson(j) { // 第一單：一次只講一件事
     if (focus.anim || focus.k < 1) return S(7, '看仔細，準備動手'); if (focus.card) return S(7, focus.card.bad ? `這個壞了，按「${$('#card button')?.textContent || '叫外送'}」` : '這個沒壞，按「裝回去」');
     if (zone && focus.zone !== zone) return S(7, `壞的不是這裡，按「離開」，去看${zoneName(zone)}`);
     const act = touch ? '按住右下角紅色大按鈕' : '對著螺絲按住滑鼠', off = Object.values(c.parts).filter(p => p.zone === focus.zone && !p.installed && !p.optional), slack = c.bolts.filter(b => b.part.zone === focus.zone && b.part.installed && open(b.part) && (b.state === 'out' || b.tight < .99));
-    if (bad && bad.bad) { const p = bad.installed ? bad.needs.map(k => c.parts[k]).find(q => q.installed) || bad : bad, k = p.bolts.filter(b => b.state === 'in').length; if (wrench !== 'off') return S(7, '先按下面的「拆螺絲」'); return S(7, k ? `${act}，拆掉${p.name}的螺絲，還有 ${k} 顆` : touch ? `再按一下大按鈕，把${p.name}拆下來` : `點一下${p.name}，把它拆下來`); }
+    if (bad && bad.bad) { const p = bad.installed ? bad.needs.map(k => c.parts[k]).find(q => q.installed) || bad : bad, k = p.bolts.filter(b => b.state === 'in').length; if (wrench !== 'off') return S(7, '先切到「拆螺絲」'); return S(7, k ? `${act}，拆掉${p.name}的螺絲，還有 ${k} 顆` : touch ? `再按一下大按鈕，把${p.name}拆下來` : `點一下${p.name}，把它拆下來`); }
     if (off.length && !slack.length) return S(7, touch ? `按大按鈕，把${off[0].name}裝回去` : `點${off[0].name}的位置，把它裝回去`);
-    if (slack.length) return S(7, wrench === 'on' ? `${act}，指針到綠色區就放開，還有 ${slack.length} 顆` : '按下面的「鎖螺絲」'); return S(7, '修好了！按「離開」');
+    if (slack.length) return S(7, wrench === 'on' ? `${act}，指針到綠色區就放開，還有 ${slack.length} 顆` : '切到「鎖螺絲」'); return S(7, '修好了！按「離開」');
   }
   if (!bad && !gone && !check(c).loose) return j.wait ? S(8, `修好了，把車交給${n}收錢`, head, n, 'man' + i) : S(8, `坐進車裡，開去還${n}`, at('door', 1.9), '車門', `car${i}.door-1`);
   if (!j.tested) { const p = at('door', 1.9), door = c.zones.filter(q => q.userData.zone === 'door').map(q => q.getWorldPosition(V(0, 0, 0))).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]; p.x = door.x; p.z = door.z; return acts.some(a => a.label === '試發動') ? S(5, '按「試發動」，聽聽哪裡怪', p, '車門', doorId(i, door, c)) : S(4, '走到車門旁邊', p, '車門', doorId(i, door, c)); }
@@ -1117,26 +1188,27 @@ function lesson(j) { // 第一單：一次只講一件事
 }
 const doorId = (i, p, c) => `car${i}.door${c.root.worldToLocal(tv.copy(p)).x < 0 ? -1 : 1}`;
 function nextAim() { // 下一個賺錢目標
-  if (!G.tut || !G.served) return null; const A = (n, cost) => G.money >= cost ? { text: `錢夠了！去電腦${n}` } : { text: `下一個目標：${n} ${nt(G.money)}／${nt(cost)}`, have: G.money, need: cost };
+  if (!G.tut || !G.served) return null; const A = (n, cost) => G.money >= cost ? { text: `錢夠了！到手機「廠房」${n}`, ready: n } : { text: `下一個目標：${n} ${nt(G.money)}／${nt(cost)}`, have: G.money, need: cost };
   if (G.build) return { text: '今晚施工，睡一覺車廠就變大' }; if (G.lv === 1 && !G.up.bay2) return A('買第二個車位', 6000);
   const u = needs(G.lv).filter(u => !G.up[u.id]).sort((a, b) => a.cost - b.cost)[0]; if (u && SHOP[G.lv]) return A('買' + u.name, u.cost); const n = SHOP[G.lv]; return n ? A('擴建成' + n.name, n.cost) : null;
 }
 function goal() {
-  let t = '', p = null, name = '', want = ''; const js = G.jobs.filter(Boolean), les = !G.tut && !away && !drive && H.state === 'calm' && js.find(j => !j.mod && !j.crew && (j.state === 'ask' || j.state === 'repair'));
+  let t = '', p = null, name = '', want = '', open2 = '', far = ''; const js = G.jobs.filter(Boolean), les = !G.tut && !away && !drive && H.state === 'calm' && js.find(j => !j.mod && !j.crew && (j.state === 'ask' || j.state === 'repair'));
   if (les) { const o = lesson(les); return showGoal(o); } if (!G.tut && !away && !drive && mode === 'walk' && !js.some(j => j.crew || j.mod)) return showGoal({ t: indoor() ? js.length ? `${js[0].p.name}開進來了` : '客人快到了，看著門口' : '回車廠等客人', p: indoor() ? null : V(0, 2.4, 6), name: '車廠', can: !indoor() });
   if (mode === 'walk') {
     const ask = js.find(j => j.state === 'ask'), rep = js.filter(j => j.state === 'repair' && !(j.crew && !(j.ready > 0))).sort((a, b) => (b.wait - a.wait))[0];
     const im = js.find(j => j.mod && j.state === 'repair');
     if (ask) { t = `${ask.p.name}在等，去跟他說話`; p = ask.man.g.position.clone().setY(2.15); name = ask.p.name; want = 'man' + ask.bay; }
-    else if (im) { const k = im.mod.wants.find(k => !wantDone(im, k)), c = im.car.root.position, m = missing(im.car); if (m) t = m + '還沒裝回去'; else if (!k) { t = `改好了，去找${im.p.name}交車`; p = im.man.g.position.clone().setY(2.15); name = im.p.name; want = 'man' + im.bay; } else if (!has(im, k)) { t = `缺${modOf(k).name}，去電腦買`; p = V(-7.4, 2, -6.2); name = '電腦'; want = 'shop'; } else { const sl = modOf(k).slot, r = sl === 'rim' ? [c.x - 1.1, 1.3 + im.car.lift, c.z + im.car.wheels[0].z] : sl === 'paint' ? [c.x - 1.2, 1.9, c.z] : [c.x, 1.7, c.z + im.car.L / 2 + .2]; t = { rim: '拆一顆輪子，換上', paint: '對著車身按住噴', wing: '到車尾裝', pipe: '到車尾換' }[sl] + modOf(k).name; p = V(...r); name = sl === 'rim' ? '輪子' : sl === 'paint' ? '車身' : '車尾'; want = `car${im.bay}.${sl === 'rim' ? 'wheel0' : sl === 'paint' ? 'door-1' : 'tail'}`; } }
+    else if (im) { const k = im.mod.wants.find(k => !wantDone(im, k)), c = im.car.root.position, m = missing(im.car); if (m) t = m + '還沒裝回去'; else if (!k) { t = `改好了，去找${im.p.name}交車`; p = im.man.g.position.clone().setY(2.15); name = im.p.name; want = 'man' + im.bay; } else if (!has(im, k)) { t = `缺${modOf(k).name}，用手機叫料`; open2 = 'parts:mods'; } else { const sl = modOf(k).slot, r = sl === 'rim' ? [c.x - 1.1, 1.3 + im.car.lift, c.z + im.car.wheels[0].z] : sl === 'paint' ? [c.x - 1.2, 1.9, c.z] : [c.x, 1.7, c.z + im.car.L / 2 + .2]; t = { rim: '拆一顆輪子，換上', paint: '對著車身按住噴', wing: '到車尾裝', pipe: '到車尾換' }[sl] + modOf(k).name; p = V(...r); name = sl === 'rim' ? '輪子' : sl === 'paint' ? '車身' : '車尾'; want = `car${im.bay}.${sl === 'rim' ? 'wheel0' : sl === 'paint' ? 'door-1' : 'tail'}`; } }
     else if (rep && rep.ready > 0) { const w = workers.get(rep.crew); t = `${w.member.name}等你驗收`; p = w.g.position.clone().setY(2.3); name = w.member.name; want = 'crew' + rep.crew; }
     else if (rep) { const c = rep.car.root.position, fixed = rep.faults.some(id => rep.car.parts[id].isNew), z = c.z + rep.car.zc + .6;
       if (fixed) { t = missing(rep.car) ? missing(rep.car) + '還沒裝回去' : rep.wait ? `修好了就去找${rep.p.name}交車` : '試發動確認一下，沒問題就開去還'; p = rep.wait && !missing(rep.car) ? rep.man.g.position.clone().setY(2.15) : V(c.x - 1.2, 1.9 + rep.car.lift, z); name = rep.wait && !missing(rep.car) ? rep.p.name : '車門'; want = rep.wait && !missing(rep.car) ? 'man' + rep.bay : missing(rep.car) ? '' : `car${rep.bay}.door-1`; if (missing(rep.car)) name = '車子'; }
       else if (!rep.tested && !rep.touched) { t = '到車門旁邊試發動，聽聽哪裡怪'; p = V(c.x - 1.2, 1.9, z); name = '車門'; want = `car${rep.bay}.door-1`; } else { t = '到輪子或車頭旁邊，找出壞掉的零件'; p = V(c.x, 2.1, c.z); name = rep.car.spec.name; } }
+    else if (owed() && G.time >= 1140 && !away) { t = '去電線桿下，跟路燈哥拿情報'; p = lampGuy.g.position.clone().setY(2.2); name = '路燈哥'; want = 'lampguy'; }
     else if (!openHours()) { const b = nextBooking(); t = indoor() ? b ? `${b.hour}:00 ${b.who}要來改車` : '打烊了，出去晃晃，或到躺椅睡到天亮' : ''; } else if (indoor()) { t = G.jobs.some(j => j && j.crew) ? '小弟在忙，你先喝杯茶' : spots.length && G.seen.tow ? '等客人，或開門口的拖車去撿故障車' : '等客人上門，先喝杯茶'; if (spots.length && G.seen.tow) { p = tow.root.position.clone().setY(2.5); name = '拖吊車'; } }
     if (!indoor() && me.z > 14 && !away) { // 在外面也要知道接下來該做什麼
       const s = spots.find(s => Math.hypot(s.man.g.position.x - me.x, s.man.g.position.z - me.z) < 30), e = !s && G.time >= 1080 && H.list.find(e => !e.gone && G.known[e.id] && Math.hypot(e.x - me.x, e.z - me.z) < 40);
-      if (G.bag.length) { t = '把東西帶回車廠'; p = null; } else if (p && (ask || rep || im)) t = `回車廠：${t}`; else if (s) { t = `${s.p.name}的車拋錨了，去看看`; p = s.man.g.position.clone().setY(2.2); name = s.p.name; want = 'spot' + s.p.name; } else if (e) { t = '路燈哥說的車就在附近'; p = V(e.x, 2.3, e.z); name = e.spec.name; } else p = null;
+      if (G.bag.length) { t = '把東西帶回車廠'; p = null; } else if (p && (ask || rep || im)) t = `回車廠：${t}`; else if (p && want === 'lampguy') ; else if (s) { t = `${s.p.name}的車拋錨了，去看看`; p = s.man.g.position.clone().setY(2.2); name = s.p.name; want = 'spot' + s.p.name; } else if (e) { t = '路燈哥說的車就在附近'; p = V(e.x, 2.3, e.z); name = e.spec.name; } else p = null;
       if (!p) { t ||= openHours() ? '回車廠等客人' : '回車廠'; p = V(0, 2.4, 6); name = '車廠'; want = ''; }
     }
     if (away) { t = raceDay(G.day, G.wins).race && G.raced !== G.day ? '今天有比賽，到報名台報名' : '到報名台可以練習跑計時'; const q = track.spots.signup; p = V(q.x, 2.3, q.z); name = '報名台'; want = ''; }
@@ -1144,12 +1216,14 @@ function goal() {
   } else if (mode === 'chase') { t = chase.got ? '把輪子抱回車子旁邊' : '追那顆輪子！'; p = (chase.got ? drive.car.root.position : chase.wheel.position).clone(); p.y = chase.got ? 2.1 : 1.3; name = chase.got ? '車子' : '輪子'; }
   else if (mode === 'drive' && drive.free) { if (drive.hot) t = H.state === 'chase' ? '先甩掉後面的小綿羊' : '開回車廠門口'; else if (drive.own) t = H.state === 'chase' ? '先甩掉後面的小綿羊' : ''; else if (!drive.link) { const s = spots.find(s => s.D === drive.D); if (s) p = s.car.root.position.clone().setY(2.6); } if (drive.car === tow) t = drive.link ? '拖回車廠門口停好' : drive.near && drive.D !== HOME && spots.some(s => s.D === drive.D) ? (Math.abs(drive.v) < .8 ? '' : '停在故障車前面') : ''; }
   else if (mode === 'drive' && drive.near) t = Math.abs(drive.v) < 1.2 ? '' : '在紅圈裡停下來';
-  showGoal({ t, p, name, want, can: !!p && mode === 'walk' && H.state === 'calm' && !hiding });
+  if (mode === 'drive' && !t) { t = drive.say || ''; far = drive.far || ''; }
+  showGoal({ t, p, name, want, open: open2, dist: far, can: !!p && mode === 'walk' && H.state === 'calm' && !hiding });
 }
 
+let aimTold = '';
 function showGoal(o) {
   obj = o; const p = o.p; marker.visible = !!p; if (p) { marker.position.copy(p); marker.position.y += Math.sin(T * 4) * .07; marker.rotation.y = T * 2; }
-  const on = ['walk', 'chase', 'focus', 'drive'].includes(mode) || mode === 'dialog' && !!o.step; guide.tick({ ...o, p: mode === 'walk' || mode === 'chase' ? p : null, going: !!auto }, me, on && !busy); guide.aim(mode === 'walk' && !busy ? nextAim() : null);
+  const on = ['walk', 'chase', 'focus', 'drive'].includes(mode) || mode === 'dialog' && !!o.step; guide.tick({ ...o, p: mode === 'walk' || mode === 'chase' ? p : null, going: !!auto }, me, on && !busy); if (mode === 'walk' && !busy) { const a = nextAim(); if (a && a.ready && aimTold !== a.ready) { aimTold = a.ready; note('tool', '錢存夠了', `可以${a.ready}了`, 'shop'); } }
 }
 
 // ===== 主迴圈 =====
@@ -1158,7 +1232,7 @@ const ASK = 170;
 function askTick(dt) {
   if (!G.tut || away || drive || !['walk', 'focus'].includes(mode) || Math.hypot(me.x, me.z) > 60) return;
   for (const j of G.jobs) if (j && j.state === 'ask' && !j.mod && !j.crew) {
-    j.askP = (j.askP ?? 1) - dt / ASK; if (!j.warned && j.askP < .35) { j.warned = 1; sfx.horn(); toast(`${j.p.name}等很久了，再不招呼就要走了`, 3.5); }
+    j.askP = (j.askP ?? 1) - dt / ASK; if (!j.warned && j.askP < .35) { j.warned = 1; sfx.horn(); note('talk', `${j.p.name}等很久了`, '再不招呼就要走了', 'jobs', true); }
     if (j.askP <= 0) { j.state = 'leaving'; j.man.g.visible = false; sfx.sad(); toast(`${j.p.name}走了：等太久沒人招呼，這單沒賺到`, 5); const c = j.car.root.position, z = c.z; tween(2.8, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(w => { w.spin.rotation.x = c.z / w.r; }); }, () => { j.warned = 0; j.car.dispose(); j.man.g.removeFromParent(); if (G.jobs[j.bay] === j) { G.jobs[j.bay] = null; G.next[j.bay] = 6; } save(); }); }
   }
 }
@@ -1168,10 +1242,10 @@ function step(dt) {
   if (mode === 'title') { const a = Math.sin(T * .16) * .9; innerWidth < innerHeight ? (cam.position.set(1.5 + a, 2.2, 18), cam.lookAt(.6, 1.2, 0)) : (cam.position.set(6.4 + a, 2.3, 12.6), cam.lookAt(-.6 + a * .2, 1.35, 0)); cam.fov = innerWidth < innerHeight ? 68 : 58; cam.updateProjectionMatrix(); }
   else if (!busy || drive) {
     if (!drive) G.next.forEach((t, i) => { if (!G.jobs[i] && bayOpen(i) && openHours() && (G.tut || !G.jobs.some(Boolean)) && Math.hypot(me.x, me.z) < 40 && !G.jobs.some(j => j && (j.state === 'ask' || j.state === 'drivein')) && mode !== 'dialog' && mode !== 'duel') { G.next[i] -= dt * fameLevel(G.fame).custom; if (G.next[i] <= 0) spawn(i); } });
-    if (!drive && mode !== 'dialog' && mode !== 'duel' && !racing) for (const j of G.jobs) if (j && j.state === 'repair' && j.wait && !j.crew && j.patience > 0) { if (!G.tut) continue; j.patience -= dt; if (!j.warned && j.patience < j.pmax * .3) { j.warned = 1; sfx.sad(); toast(`${j.p.name}開始看手錶了，快一點`, 3.5); } if (j.patience <= 0) say(j.p.name, '師傅，我茶都泡到沒顏色了，還要多久？', [{ t: '快好了快好了' }]); }
+    if (!drive && mode !== 'dialog' && mode !== 'duel' && !racing) for (const j of G.jobs) if (j && j.state === 'repair' && j.wait && !j.crew && j.patience > 0) { if (!G.tut) continue; j.patience -= dt; if (!j.warned && j.patience < j.pmax * .3) { j.warned = 1; sfx.sad(); note('talk', `${j.p.name}開始看手錶了`, '快一點，他快坐不住了', 'jobs', true); } if (j.patience <= 0) note('talk', j.p.name, '師傅，我茶都泡到沒顏色了，還要多久？', 'jobs', true); }
   }
   if (live) {
-    if (mode !== 'dialog' && mode !== 'duel' && mode !== 'title' && !racing && !busy) { const a = Math.floor(G.time / 10), was = G.time; G.time += dt * (!G.tut && !G.served ? 0 : G.time >= 1080 ? .8 : .6); if (Math.floor(G.time / 10) !== a) hud(); if (was < 1080 && G.time >= 1080) { const n = G.bookings.filter(b => b.status === 'yes').length; toast(n ? `天黑了，今晚有 ${n} 位改車客要來` : '天黑了。街上很安靜，路燈哥也上線了', 5); } if (G.time >= 1560 && (mode === 'walk' || (mode === 'drive' && drive.free)) && Math.abs(drive ? drive.v : 0) < 99) sleep(true);
+    if (mode !== 'dialog' && mode !== 'duel' && mode !== 'title' && !racing && !busy) { const a = Math.floor(G.time / 10), was = G.time; G.time += dt * (!G.tut && !G.served ? 0 : G.time >= 1080 ? .8 : .6); if (Math.floor(G.time / 10) !== a) hud(); if (was < 1080 && G.time >= 1080) { const n = G.bookings.filter(b => b.status === 'yes').length; toast(n ? `天黑了，今晚有 ${n} 位改車客要來` : '天黑了，街上很安靜', 4); } if (was < 1140 && G.time >= 1140 && G.tut && H.list.some(e => !e.gone)) note('bulb', '路燈哥', '燈亮了。要消息嗎？', 'msg:lamp'); if (G.time >= 1560 && (mode === 'walk' || (mode === 'drive' && drive.free)) && Math.abs(drive ? drive.v : 0) < 99) sleep(true);
       if (radioOn && indoor() && (radioT -= dt) < 0) { radioT = 22; toast('收音機：' + pick(G.time >= 1080 || Math.random() < .4 ? RADIO3 : RADIO), 5); } }
     if ((saveT += dt) > 15 || dirty && saveT > 1) { saveT = 0; writeSave(); }
   }
@@ -1186,10 +1260,10 @@ function step(dt) {
     cam.position.lerpVectors(f.from.p, p, k); cam.quaternion.slerpQuaternions(f.from.q, tq, k); cam.fov = lerp(f.from.fov, Math.max(w.fov, 114.6 * Math.atan(Math.tan((f.zone === 'engine' ? 32 : 21) / 57.3) / cam.aspect)), k); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     if (held) holdTick(dt); for (const b of f.car.bolts) if (!held || held.b !== b) look(b);
     for (const q of Object.values(f.car.parts)) q.ghost.visible = !q.installed && !taken(q) && !(q.optional && !canMod(f.j)) && q.zone === f.zone && open(q) && f.card !== q && Math.sin(T * 6) > -.5; if (f.card) f.card.group.rotateY(dt * .9);
-    if (touch) { const on = sel && !f.card && !f.anim && f.k >= 1, e = $('#sel'); e.style.display = on && !held ? 'block' : 'none'; if (on) { const q = boltXY(sel); e.style.left = q[0] + 'px'; e.style.top = q[1] + 'px'; } const l = turnLabel(); if ($('#turn').textContent !== l) $('#turn').textContent = l; $('#turn').hidden = !!f.card; }
+    if (touch) { const on = sel && !f.card && !f.anim && f.k >= 1, e = $('#sel'); e.style.display = on && !held ? 'block' : 'none'; if (on) { const q = boltXY(sel); e.style.left = q[0] + 'px'; e.style.top = q[1] + 'px'; } const l = turnLabel(), on2 = wrench === 'on' || !!fitNext(); if (l + on2 !== turnKey) { turnKey = l + on2; $('#turn').innerHTML = ic(fitNext() ? 'wrench' : wrench === 'on' ? 'redo' : 'undo') + `<span>${esc(l)}</span>`; $('#turn').classList.toggle('green', on2); } $('#turn').hidden = !!f.card; } if (body.classList.contains('turning') !== !!held) body.classList.toggle('turning', !!held);
     shelf(); const zb = f.car.bolts.filter(b => b.state === 'out' && !(b.part.optional && !b.part.installed)).length; $('#tray').textContent = f.j.steal ? `背包 ${G.bag.length}／${BAG}` : zb ? `托盤 ${zb} 顆螺絲` : '螺絲都在';
   }
-  if (live && !drive && !racing && mode !== 'title') { const o = mode === 'walk' && !indoor(); if ($('#nav').classList.contains('out') !== o) $('#nav').classList.toggle('out', o); body.classList.toggle('out', o); if (o) { $('#navtext').textContent = away ? '大碰灣' : H.near(me, 9)?.place || '小鎮'; if (away) track.drawMap(mc, 300, 300, [{ x: me.x, z: me.z, color: '#d2281f', me: true }]); else drawMap(); } }
+  if (live && !drive && !racing && mode !== 'title') { const o = mode === 'walk' && !indoor(); if ($('#nav').classList.contains('out') !== o) $('#nav').classList.toggle('out', o); body.classList.toggle('out', o); if (o) { if (away) track.drawMap(mc, 300, 300, [{ x: me.x, z: me.z, color: '#d2281f', me: true }]); else drawMap(); } }
   for (const j of G.jobs) if (j) { j.man.mad = j.state === 'ask' && (j.askP ?? 1) < .35; j.man.tick(T, j.walking, mode === 'dialog' && $('#say').children[0].textContent === j.p.name); }
   for (const j of spots) { j.man.g.visible = Math.hypot(j.man.g.position.x - cam.position.x, j.man.g.position.z - cam.position.z) < 80; j.man.tick(T, false, $('#say').style.display === 'block' && $('#say').children[0].textContent === j.p.name); }
   if (lampGuy) { const on = G.time >= 1140 && !away && live, v = on && Math.hypot(lampGuy.g.position.x - cam.position.x, lampGuy.g.position.z - cam.position.z) < 70; lampGuy.g.visible = v; if (v) { const d = Math.hypot(me.x - lampGuy.g.position.x, me.z - lampGuy.g.position.z); if (d < 7) lampGuy.g.rotation.y = Math.atan2(me.x - lampGuy.g.position.x, me.z - lampGuy.g.position.z); lampGuy.tick(T, false, mode === 'dialog' && $('#say').children[0].textContent === '路燈哥'); } }
@@ -1198,13 +1272,19 @@ function step(dt) {
   for (let i = puffs.length; i--;) { const m = puffs[i], u = m.userData; u.t += dt; m.visible = u.t > 0; if (u.t > 0) { m.position.addScaledVector(u.v, dt); m.scale.setScalar(1 + u.t * 1.8); m.material.opacity = .55 * (1 - u.t / 1.6); } if (u.t > 1.6) { scene.remove(m); m.material.dispose(); puffs.splice(i, 1); } }
   tickTraffic(traffic, dt, drive ? drive.car.root.position : live && !indoor() ? me : null);
   if (ring.visible) ring.scale.setScalar(1 + Math.sin(T * 4) * .05);
-  if (mode !== 'title') { cam.updateMatrixWorld(); drawActs(); goal(); slips(); }
+  if (mode !== 'title') { cam.updateMatrixWorld(); drawActs(); goal(); jobTag(); shiftCam(dt); } notes.tick(PHONE_OK.includes(mode) && !busy || mode === 'focus'); if (phone && live) phone.tick(performance.now());
   const c = cam.position; sun.target.position.set(Math.round(c.x / 2) * 2, 0, Math.round(c.z / 2) * 2); night.set(live ? G.time / 60 % 24 : 10, c); sun.position.copy(sun.target.position).addScaledVector(night.sunDir, 58); W.sky.position.set(c.x, 0, c.z);
+}
+// 拿著手機時，畫面往旁邊讓，主角不會被手機擋住
+let shiftX = 0;
+function shiftCam(dt) {
+  const to = phone && phone.on ? $('#phone').offsetWidth / 2 * (mode === 'walk' && hero.third ? .55 : 1) : 0; // 第三人稱的主角本來就站在偏左 shiftX = Math.abs(to - shiftX) < 1 ? to : lerp(shiftX, to, Math.min(1, dt * 9));
+  if (shiftX > .5 && PHONE_OK.includes(mode)) cam.setViewOffset(innerWidth, innerHeight, Math.round(shiftX), 0, innerWidth, innerHeight); else if (cam.view && cam.view.enabled) { shiftX = 0; cam.clearViewOffset(); }
 }
 let last = 0; function frame(t) {
   if (mode === 'walk' || mode === 'chase') viewer.reset();
   requestAnimationFrame(frame); if (fades.length) fadeGuard(); const raw = (t - last) / 1000; last = t; const dt = Math.min(.05, raw || .016); step(dt); if (dueling) duel.tick(dt); draw();
-  if (raw < .5) { slow = lerp(slow, raw, .03); if (++frames > 120 && slow > .03 && ratio > .7) { ratio = Math.max(.7, ratio * .8); frames = 0; resize(); } }
+  if (raw < .5) { slow = lerp(slow, raw, .03); if (++frames > 120 && slow > .03 && ratio > .7) { ratio = Math.max(.7, ratio * .8); frames = 0; resize(); draw(); } }
 }
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('40px "WDXL Lubrifont TC"', '什麼都修車行有輪子來平安順天西藥房')]), new Promise(r => setTimeout(r, 2500))]); } catch {}
@@ -1217,7 +1297,7 @@ async function boot() {
   { const shirts = [0xd9483b, 0x3b78c4, 0xf6c927, 0x37b3a5, 0xe9418b, 0xf1f1ec, 0x6b57a8, 0xf0642c], names = ['豆花攤老闆', '等公車的同學', '遛狗的大姐', '外送員', '買菜的阿姨', '滑手機的大哥', '里長伯', '拍照的遊客']; W.walkers.slice(0, touch ? 6 : 8).forEach((w, i) => { const look = { shirt: shirts[i], pants: [0x3b4a63, 0x33363c, 0x5b3f75][i % 3], hair: [0x1b1512, 0x4a2a22, 0xcccccc][i === 6 ? 2 : i % 2], perm: i === 4 || i === 2, long: [1, 2, 4, 7].includes(i), hat: i === 3 ? 0xe9418b : 0 }, man = wear(makePerson(look), null, { look, seed: seedOf(names[i]) }); man.g.position.set(w.x, .08, w.z); man.g.rotation.y = w.yaw; scene.add(man.g); folks.push({ man, name: names[i], i: 0, lines: STREET.filter((_, k) => k % 8 === i || k % 8 === (i + 3) % 8) }); }); }
   thing('bed', -4.4, .7, -6.25, 2.2, 1, .8); thing('shop', -7.4, 1.2, -6.2, 1.9, 1.4, .9); thing('radio', 5.2, 1.2, -6.4, .8, .7, .7); thing('cat', -1.6, .4, -6.3, .9, .9, .7); thing('sink', -2.7, .9, -6.55, .8, 1.2, .7); thing('tea', -7.4, .7, 3.6, 1.4, .7, .9);
   lampGuy = wear(makePerson({ shirt: 0x26313f, pants: 0x20262f, hair: 0x1c6a63, hat: 0x1c6a63 }), '路燈哥'); lampGuy.g.position.set(10.1, .08, 22.9); lampGuy.g.visible = false; scene.add(lampGuy.g);
-  track = makeTrack({ scene, touch }); track.setActive(false); R = makeRace({ scene, track, sfx, touch }); pitGame = makePit({ scene, cam, sfx, touch }); shop = makeShop({ scene, W, touch }); duel = makeDuel({ scene, cam, W, makePerson, sfx, touch }); hero = makePlayer({ scene, cam }); hero.man.dirty?.(G.grime || 0); hero.man.ready.then(() => { if (!G.n) loadPerson(SCRIPT[0].who).catch(() => {}); }); /* 第一位客人先準備好 */ guide = makeGuide({ cam, touch: () => touch, onGo: followGoal, toast: toastQ });
+  track = makeTrack({ scene, touch }); track.setActive(false); R = makeRace({ scene, track, sfx, touch }); pitGame = makePit({ scene, cam, sfx, touch }); shop = makeShop({ scene, W, touch }); duel = makeDuel({ scene, cam, W, makePerson, sfx, touch }); hero = makePlayer({ scene, cam }); hero.man.dirty?.(G.grime || 0); hero.man.ready.then(() => { if (!G.n) loadPerson(SCRIPT[0].who).catch(() => {}); }); /* 第一位客人先準備好 */ guide = makeGuide({ cam, touch: () => touch, onGo: doGoal, toast: toastQ }); startPhone();
   const am = new THREE.MeshBasicMaterial({ color: 0xffd83a, transparent: true, opacity: .85, depthWrite: false }), as = new THREE.Shape([[0, 1], [.95, -.1], [.95, -.75], [0, .3], [-.95, -.75], [-.95, -.1]].map(p => new THREE.Vector2(...p))), ag = new THREE.ShapeGeometry(as); ag.rotateX(-Math.PI / 2);
   for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(ag, am); m.visible = false; m.renderOrder = 2; scene.add(m); arrows.push(m); }
   ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xe0281c, transparent: true, opacity: .85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
@@ -1245,4 +1325,4 @@ function draw() {
   if ((mode === 'walk' || mode === 'dialog') && !hiding) for (const g of hero.hidden) hide(g);
   renderer.render(scene, cam); for (const o of lodOff) o.visible = true; lodOff.length = 0;
 }
-window.garage = { solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, guide: () => guide, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get lampGuy() { return lampGuy; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
+window.garage = { solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, notes, note, guide: () => guide, get phone() { return phone; }, takeTips, leadTo, get shiftX() { return shiftX; }, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get lampGuy() { return lampGuy; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };

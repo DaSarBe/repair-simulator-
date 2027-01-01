@@ -1,0 +1,29 @@
+/* 設計代幣與基本重設。載入順序：tokens, game, phone, duel, pit, race, desk */
+:root{
+  --blue:#1556a6;--deep:#0c3568;--red:#d2281f;--yel:#ffd83a;--ok:#25a866;--ok-bg:#127a4c;--white:#fff;
+  --ink:#0b121b;--panel:rgba(11,18,27,.78);--panel-2:rgba(11,18,27,.93);--line:rgba(255,255,255,.2);--line-2:rgba(255,255,255,.42);
+  --text:#f4f7fb;--dim:#b6c2d2;--bad:#ff8a7e;--good:#5fe0a3;
+  --sign:"WDXL Lubrifont TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --fs-s:13px;--fs-m:15px;--fs-l:18px;--rad:10px;--hit:44px;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+  /* 舊名字的別名 */
+  --t:var(--sat);--b:var(--sab);--l:var(--sal);--r:var(--sar);
+  --top:calc(var(--sat) + 10px);--bot:calc(var(--sab) + 14px);--lft:calc(var(--sal) + 14px);--rgt:calc(var(--sar) + 14px);
+  /* 大按鈕尺寸：手機鈕靠它定位 */
+  --act:88px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#8fc4dc;color:var(--text);color-scheme:dark;font:500 var(--fs-m)/1.45 var(--body);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit;font-size:var(--fs-m);font-weight:800;line-height:1.25;min-height:var(--hit);min-width:var(--hit);margin:0;padding:6px 14px;border:0;border-radius:6px;background:var(--blue);color:var(--white);cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+h1,h2{font-family:var(--sign);font-weight:400;line-height:1.15;margin:0}
+h3,h4{font-family:var(--body);font-weight:800;line-height:1.3;margin:0}
+p{margin:0}
+kbd{display:none;font-family:inherit;font-size:var(--fs-s);font-weight:800;line-height:1.4;border:1px solid currentColor;border-radius:4px;padding:0 6px;opacity:.85}
+svg.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.num{font-family:var(--sign);font-weight:400;font-variant-numeric:tabular-nums;line-height:1}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

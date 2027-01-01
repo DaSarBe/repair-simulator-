@@ -1,24 +1,23 @@
-/* 進站換胎。配色沿用 game.css */
-body[data-pit] :is(#hud,#tools,#goal,#acts,#cross,#toast,#stick,#nav,#focus,#shelf,#sel,#turn,#gauge,#card,#pedals,#dash){display:none!important}
+/* 進站換胎（A 版） */
 .pit{position:fixed;inset:0;z-index:30;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.pit *{box-sizing:border-box}
-.pit-top{position:absolute;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-.pit-time{min-width:4.2em;padding:2px 20px 4px;background:var(--ink,#16202c);color:var(--yel,#ffd83a);border:4px solid var(--yel,#ffd83a);border-radius:10px;font:400 clamp(52px,12vw,84px)/1.05 var(--sign,sans-serif);font-variant-numeric:tabular-nums;text-align:center}
-.pit-info{max-width:calc(100% - 20px);background:var(--red,#d2281f);color:#fff;border-radius:6px;padding:5px 12px;font-weight:800;font-size:17px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.pit-top{position:absolute;left:var(--lft);right:var(--rgt);top:var(--top);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.pit-time{min-width:4.2em;padding:2px 22px 4px;background:var(--panel-2);color:var(--yel);border-radius:8px;font:400 clamp(48px,12vw,72px)/1.05 var(--sign);font-variant-numeric:tabular-nums;text-align:center}
+.pit-info{max-width:100%;padding:2px 12px;background:var(--red);border-radius:4px;font-size:var(--fs-m);font-weight:800;text-align:center;overflow-wrap:anywhere}
 .pit-info:empty{display:none}
-.pit-pips{display:flex;gap:5px}
-.pit-pip{padding:3px 9px;background:#0c3568d9;color:#fff;border:2px solid transparent;border-radius:14px;font-size:14px;font-weight:800;line-height:1.3}
-.pit-pip.now{border-color:var(--yel,#ffd83a)}
-.pit-pip.ok{background:#0b6a41}
-.pit-pip.loose{background:#d2281f}
+.pit-pips{display:flex;gap:4px}
+.pit-pip{padding:2px 10px;background:var(--panel);border:2px solid transparent;border-radius:12px;font-size:var(--fs-s);font-weight:800}
+.pit-pip.now{border-color:var(--yel)}.pit-pip.ok{background:var(--ok-bg)}.pit-pip.loose{background:var(--red)}
 .pit-gauge{position:absolute;width:170px;height:170px;margin:-85px 0 0 -85px;pointer-events:none}
-.pit-msg{position:absolute;left:50%;bottom:calc(178px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);text-align:center;font:400 clamp(30px,7vw,46px)/1.15 var(--sign,sans-serif);color:var(--yel,#ffd83a);-webkit-text-stroke:7px var(--ink,#16202c);paint-order:stroke fill;opacity:0;pointer-events:none}
-.pit-msg.on{opacity:1}
-.pit-msg.bad{color:#ff6a5c}
-.pit-tip{position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:var(--yel,#ffd83a);color:#3b1a00;font-weight:800;border-radius:6px;padding:8px 14px;text-align:center;pointer-events:none}
+.pit-msg{position:absolute;left:50%;bottom:calc(var(--bot) + 164px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);text-align:center;font:400 clamp(30px,7vw,46px)/1.15 var(--sign);color:var(--yel);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;opacity:0;pointer-events:none}
+.pit-msg.on{opacity:1}.pit-msg.bad{color:#ff6a5c}
+.pit-tip{position:absolute;left:50%;bottom:calc(var(--bot) + 30px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:8px 14px;background:var(--yel);color:#2a1c00;border-radius:6px;font-weight:800;text-align:center;pointer-events:none}
 .pit-tip:empty{display:none}
-.pit-btn{position:absolute;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;padding:6px;border:5px solid #fff;background:var(--red,#d2281f);color:#fff;font-family:inherit;font-weight:800;font-size:21px;line-height:1.2;box-shadow:0 5px 0 #00000055;touch-action:none}
-.pit-btn:hover{background:var(--red,#d2281f)}
-.pit-btn.held{background:var(--yel,#ffd83a);color:#3b1a00;transform:translateY(4px);box-shadow:0 1px 0 #00000055}
-.pit:has(.pit-btn) .pit-tip{right:148px;left:12px;transform:none;width:auto;bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+.pit-btn{position:absolute;right:var(--rgt);bottom:var(--bot);width:116px;height:116px;padding:6px;border-radius:50%;border:2px solid var(--white);background:var(--red);font-size:20px;line-height:1.25;touch-action:none}
+.pit-btn.held{background:var(--yel);color:#2a1c00}
+.pit:has(.pit-btn) .pit-tip{left:var(--lft);right:calc(var(--rgt) + 130px);transform:none;width:auto}
 .pit.over :is(.pit-tip,.pit-btn){display:none}
+@media(orientation:landscape) and (max-height:500px){
+  .pit-top{gap:4px}.pit-time{font-size:44px}
+  .pit-gauge{width:140px;height:140px;margin:-70px 0 0 -70px}
+  .pit-msg{bottom:calc(var(--bot) + 84px)}
+}

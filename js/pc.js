@@ -1,4 +1,4 @@
-// 車廠電腦：零件行、預約、改裝、工具型錄、帳本、暗網。價錢邏輯是純函式，不碰 DOM
+// 手機裡各個 App 的內容：零件、改裝品、預約、小弟、車隊、廠房、路燈哥。外殼在 phone.js；價錢邏輯是純函式，不碰 DOM
 import { KINDS, CARS, MODS, modOf, SHOP } from './data.js';
 import { AD_COST, levelOf, hintOf, scrapPrice, scrapValue } from './crew.js';
 import { modPrice, lacking, lampLine, tipPrice, tipText, seeded } from './book.js';
@@ -76,7 +76,7 @@ export function haggle(m, kind, tier, side, pct, rnd = Math.random) {
 }
 
 // ---------- 畫面 ----------
-function el(tag, props, ...kids) {
+export function el(tag, props, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v === false || v == null) continue;
@@ -88,9 +88,8 @@ function el(tag, props, ...kids) {
   n.append(...kids.filter(Boolean));
   return n;
 }
-const money = n => '$' + Math.round(n).toLocaleString('en-US');
-const TABS = [['parts', '零件行'], ['jobs', '預約'], ['mods', '改裝'], ['crew', '小弟'], ['team', '車隊'], ['tools', '工具型錄'], ['book', '帳本'], ['dark', '暗網']];
-const HEATS = ['平靜', '有人在講', '里長在問', '整條街都知道'];
+export const money = n => '$' + Math.round(n).toLocaleString('en-US');
+export const HEATS = ['平靜', '有人在講', '里長在問', '整條街都知道'];
 const DONE = { here: '客人已經到了，在車廠等你', no: '已婉拒。', done: '完工收錢，下次再來。', missed: '沒做成，客人摸摸鼻子回家了。' };
 const hhmm = h => h + ':00';
 const hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0');
@@ -98,21 +97,15 @@ const PAINTS = [['辣椒紅', 0xd2281f], ['藍白拖藍', 0x1556a6], ['芒果黃
 const CAR_STATS = [['power', '動力'], ['grip', '抓地'], ['brake', '煞車'], ['body', '車體']];
 const DRIVER_STATS = [['pace', '速度'], ['brake', '煞車'], ['calm', '冷靜'], ['pit', '進站']];
 
-export function openPC(root, ctx) {
-  let tab = 'parts', open = null, side = 'buy', line = '要什麼零件自己看，價錢好商量，太好商量不行。';
-  let chat = null, chatNew = false; // 路燈哥的對話，開機期間保留
+// getCtx：每次畫面重畫都重新拿一次遊戲資料（手機開著的時候時間照走）；redraw：請外殼重畫
+export function makeViews(getCtx, redraw) {
+  let ctx = getCtx();
+  let open = null, side = 'buy', line = '要什麼零件自己看，價錢好商量，太好商量不行。';
+  let chat = null, chatNew = false; // 路燈哥的對話
   let firing = null, fireAt = 0;    // 開除、賣車要按兩次
+  const tierOf = {};                // 每種零件目前看哪一級
   const btn = (f, text, onclick, extra = {}) => el('button', { type: 'button', 'data-f': f, text, onclick, ...extra });
-
-  const clock = el('span', { class: 'pc-clock' }), cashText = el('strong'), body = el('div', { class: 'pc-body', role: 'tabpanel' });
-  const tabs = el('div', { class: 'pc-tabs', role: 'tablist', 'aria-label': '電腦程式' },
-    ...TABS.map(([id, name]) => btn('tab-' + id, name, () => { ctx.sfx.click(); tab = id; open = null; firing = null; chatNew = id === 'dark'; render(); if (id !== 'dark') body.scrollTop = 0; }, { role: 'tab', 'data-tab': id })));
-  const shell = el('div', { class: 'pc' },
-    el('div', { class: 'pc-window' },
-      el('div', { class: 'pc-title' }, el('b', { text: '車廠電腦' }), clock, btn('close', '關機', () => { ctx.sfx.click(); ctx.close(); }, { class: 'pc-close' })),
-      tabs, body,
-      el('div', { class: 'pc-status' }, el('span', { text: '現金' }), cashText)));
-  root.replaceChildren(shell);
+  const render = () => redraw();
 
   function changed() { ctx.onChange(); render(); }
 
@@ -144,7 +137,7 @@ export function openPC(root, ctx) {
     const buy = price(m, kind, tier, 'buy'), sell = price(m, kind, tier, 'sell'), have = ctx.inv[kind][tier];
     const tags = [it.angry ? '老闆火大，貴一成' : it.buy ? `買價省 ${it.buy}%` : '', it.sell ? `賣價加 ${it.sell}%` : ''].filter(Boolean).join('、');
     const row = el('div', { class: 'pc-tier', 'data-item': key },
-      el('div', { class: 'pc-tname' }, el('b', { text: TIERS[tier].name }), el('span', { text: `庫存 ${have}` }), tags && el('em', { text: tags })),
+      el('div', { class: 'pc-tname' }, el('span', { text: `庫存 ${have}` }), tags && el('em', { text: tags })),
       el('div', { class: 'pc-btns' },
         btn('buy-' + key, `買 ${money(buy)}`, () => trade(kind, tier, 'buy'), { disabled: ctx.money < buy, 'aria-label': `買一個${name}，${money(buy)}` }),
         btn('sell-' + key, `賣 ${money(sell)}`, () => trade(kind, tier, 'sell'), { class: 'pc-sell', disabled: have < 1, 'aria-label': `賣一個${name}，${money(sell)}` }),
@@ -240,27 +233,27 @@ export function openPC(root, ctx) {
 
   // ---------- 暗網 ----------
   const say2 = (from, text) => { chat.push({ from, text }); if (chat.length > 10) chat.shift(); chatNew = true; };
-  const tipOf = t => tipText(t, t.known, seeded(`${ctx.day}/${t.id}/${t.known}`)); // 重看要是同一段話
+  const has = t => Math.max(t.known || 0, t.paid || 0); // 知道的或已經付錢的
+  const tipOf = t => tipWords(ctx.day, t, t.known);
 
   function greet(d) {
     const ts = d.targets || [];
-    const kind = !d.open ? 'day' : d.heat >= 75 ? 'hot' : !ts.length ? 'none' : ts.every(t => t.known >= 2) ? 'sold'
-      : ts.every(t => t.known >= 2 || ctx.money < tipPrice(t, (t.known || 0) + 1)) ? 'broke' : 'hello';
+    const kind = !d.open ? 'day' : d.heat >= 75 ? 'hot' : !ts.length ? 'none' : ts.every(t => has(t) >= 2) ? 'sold'
+      : ts.every(t => has(t) >= 2 || ctx.money < tipPrice({ ...t, known: has(t) }, has(t) + 1)) ? 'broke' : 'hello';
     say2('lamp', lampLine(kind));
     if (d.open && kind === 'hot' && !ts.length) say2('lamp', lampLine('none'));
   }
 
   function buyTip(id, level, label) {
     const d = ctx.dark, t = d?.targets?.find(t => t.id === id);
-    if (!t || !d.open || (t.known || 0) >= level) return;
-    const cost = tipPrice(t, level);
+    if (!t || !d.open || has(t) >= level) return;
+    const cost = tipPrice({ ...t, known: has(t) }, level);
     if (ctx.money < cost || d.buy?.(id, level, cost) === false) return;
     ctx.sfx.coin();
     ctx.onChange();
-    const now = ctx.dark.targets.find(t => t.id === id) || t;
     say2('me', label);
     say2('lamp', lampLine(level >= 2 ? 'rich' : 'cheap'));
-    say2('lamp', tipOf({ ...now, known: level }));
+    say2('lamp', '細節我不打字。到車廠對面的電線桿下，當面拿。');
     render();
   }
 
@@ -275,18 +268,18 @@ export function openPC(root, ctx) {
     const bar = el('i');
     bar.style.width = heat + '%';
     const picks = d.open ? ts.map((t, i) => {
-      const known = t.known || 0;
+      const known = has(t);
       if (known >= 2) return null;
-      const who = known ? t.car : `${i + 1} 號貨（${GRADE[(t.value || 1) - 1] || GRADE[0]}）`;
+      const who = t.known ? t.car : `${i + 1} 號貨（${GRADE[(t.value || 1) - 1] || GRADE[0]}）`;
       const opt = (level, text) => {
-        const cost = tipPrice(t, level);
+        const cost = tipPrice({ ...t, known }, level);
         return btn(`tip${level}-${t.id}`, `${text} ${money(cost)}`, () => buyTip(t.id, level, `${who}，${text}。`), { class: level === 1 ? 'pc-plain' : 'pc-sell', disabled: ctx.money < cost, 'aria-label': `${who}，${text}，${money(cost)}` });
       };
       return el('div', { class: 'pc-pick', 'data-item': 'tip-' + t.id },
         el('b', { text: who }),
         el('div', { class: 'pc-answer' + (known ? ' pc-one' : '') }, ...(known ? [opt(2, '補差價問幾點睡')] : [opt(1, '便宜的'), opt(2, '貴的')])));
     }).filter(Boolean) : [];
-    const bought = ts.filter(t => t.known >= 1);
+    const bought = ts.filter(t => t.known >= 1), owed = ts.filter(t => (t.paid || 0) > (t.known || 0));
     return [
       el('div', { class: 'pc-phone' },
         el('div', { class: 'pc-contact' }, face, el('div', {}, el('h3', { text: '路燈哥' }), el('span', { class: d.open ? 'pc-online' : '', text: d.open ? '燈亮中' : '晚上 7 點後上線' }))),
@@ -296,6 +289,8 @@ export function openPC(root, ctx) {
           el('p', { text: '睡一晚會降一些。偷來的車換個烤漆，比較不會被認出來。' })),
         el('div', { class: 'pc-chat', role: 'log', 'aria-live': 'polite' }, ...chat.map(m => el('p', { class: 'pc-say pc-' + m.from, text: m.text }))),
         d.open && el('div', { class: 'pc-picks' }, ...(picks.length ? picks : [el('p', { class: 'pc-hint', text: ts.length ? '今晚的情報都買完了。' : '今晚沒有貨。' })]))),
+      owed.length && el('section', { class: 'pc-card', 'data-item': 'owed' }, el('header', {}, el('h3', { text: '付了錢，還沒拿' })), el('p', { text: `${owed.length} 份情報，路燈哥在車廠對面的電線桿下等你。` }),
+        btn('meet', '帶我去拿', () => ctx.meetLamp(), { class: 'pc-go' })),
       bought.length && el('section', { class: 'pc-card pc-intel' }, el('h3', { text: '買到的情報' }),
         el('ul', {}, ...bought.map(t => el('li', {},
           el('b', { text: t.car }), el('span', { text: `${t.place}${t.known >= 2 ? `　車主 ${t.sleep} 睡` : '　幾點睡：還不知道'}` }),
@@ -349,22 +344,24 @@ export function openPC(root, ctx) {
         btn('pass-' + a.id, '謝絕', () => act(() => ctx.crew.decline(a.id)), { class: 'pc-plain', 'aria-label': '謝絕' + a.name })));
   }
 
-  function crewView() {
+  function crewView(part) {
     const c = ctx.crew;
     if (!c?.list) return [el('p', { class: 'pc-empty', text: '徵人啟事還沒印好，目前全廠就你一個。' })];
     const max = maxCrew(), full = c.list.length >= max, apps = c.applicants || [];
-    return [
+    if (part === 'staff') return [
       el('div', { class: 'pc-card pc-sum' }, el('span', { text: `員工 ${c.list.length} / ${max} 人` }), el('span', { text: `每天早上發薪 ${money(c.list.reduce((s, m) => s + m.wage, 0))}` })),
       c.list.length
         ? el('div', { class: 'pc-grid' }, ...c.list.map(staffCard))
         : el('p', { class: 'pc-empty', text: '還沒請人。扳手、掃把、櫃台，全都是你。' }),
+    ];
+    return [
       el('section', { class: 'pc-card pc-ad', 'data-item': 'ad' },
         el('header', {}, el('h3', { text: '徵人啟事' })),
         c.ad
           ? el('p', { class: 'pc-ready', text: '啟事貼在門口了，每天會有一兩個人來面試。' })
           : el('p', { text: `貼一次就好，之後每天有人上門。紅紙加漿糊 ${money(AD_COST)}。` }),
         !c.ad && btn('ad', ctx.money < AD_COST ? `錢不夠（要 ${money(AD_COST)}）` : `貼徵人啟事 ${money(AD_COST)}`, () => { if (ctx.money >= AD_COST) act(() => c.post(), 'coin', '徵人啟事貼好了'); }, { class: 'pc-sell', disabled: ctx.money < AD_COST })),
-      apps.length > 0 && full && el('p', { class: 'pc-lack', text: `人手滿了（${max} 人）。${shopLv().lv < SHOP.length ? '要再請人，得先到工具型錄把廠房擴建。' : '已經是最大的廠了，要請新人得先開除一位。'}` }),
+      apps.length > 0 && full && el('p', { class: 'pc-lack', text: `人手滿了（${max} 人）。${shopLv().lv < SHOP.length ? '要再請人，得先到「廠房」擴建。' : '已經是最大的廠了，要請新人得先開除一位。'}` }),
       apps.length
         ? el('div', { class: 'pc-grid' }, ...apps.map(a => applicantCard(a, full)))
         : c.ad && el('p', { class: 'pc-empty', text: '現在沒有人在等面試，明天早上再看看。' }),
@@ -510,7 +507,7 @@ export function openPC(root, ctx) {
     ].filter(Boolean);
   }
 
-  // ---------- 工具型錄（分級） ----------
+  // ---------- 廠房：機械和擴建 ----------
   function toolCard(u, lv) {
     const own = !!ctx.up[u.id], locked = !own && (u.lv || 1) > lv;
     return el('section', { class: 'pc-card pc-tool' + (own ? ' pc-own' : locked ? ' pc-locked' : ''), 'data-item': u.id }, el('h3', { text: u.name }), el('p', { text: u.text }),
@@ -562,14 +559,15 @@ export function openPC(root, ctx) {
   }
 
   const views = {
-    crew: crewView,
+    staff: () => crewView('staff'),
+    apply: () => crewView('apply'),
     team: teamView,
-    jobs: () => {
+    booking: id => {
       if (!ctx.bookings) return [el('p', { class: 'pc-empty', text: '預約系統還沒開張。' })];
       if (!ctx.bookings.length) return [el('p', { class: 'pc-empty', text: '今天沒有人留言。大家的車暫時都很滿意自己。' })];
       const plan = reserve();
-      return [el('p', { class: 'pc-hint', text: '晚上改車的客人白天先留言。接了就要在時間到之前回車廠。' }),
-        el('div', { class: 'pc-grid' }, ...[...ctx.bookings].sort((a, b) => a.hour - b.hour).map(b => jobCard(b, plan)))];
+      const b = ctx.bookings.find(b => b.id === id);
+      return b ? [jobCard(b, plan), el('p', { class: 'pc-hint', text: '接了就要在時間到之前回車廠。' })] : [el('p', { class: 'pc-empty', text: '這則留言已經過期了。' })];
     },
     mods: () => {
       if (!ctx.mods) return [el('p', { class: 'pc-empty', text: '改裝品的貨架還在釘，晚點再來。' })];
@@ -582,52 +580,19 @@ export function openPC(root, ctx) {
       el('div', { class: 'pc-boss' },
         el('div', { class: 'pc-who' }, el('b', { text: '料件王' }), el('span', { text: '心情' + MOODS[ctx.market.mood].name })),
         el('p', { class: 'pc-bubble', 'aria-live': 'polite', text: line })),
-      scrapCard(),
       el('div', { class: 'pc-grid' }, ...Object.keys(KINDS).map(k =>
-        el('section', { class: 'pc-card' }, el('header', {}, el('h3', { text: KINDS[k].name }), trend(k)), ...Object.keys(TIERS).map(t => tierRow(k, t))))),
+        el('section', { class: 'pc-card' }, el('header', {}, el('h3', { text: KINDS[k].name }), trend(k)),
+          el('div', { class: 'seg', role: 'group', 'aria-label': KINDS[k].name + '等級' }, ...Object.keys(TIERS).map(t => btn(`tier-${k}-${t}`, TIERS[t].name + (ctx.inv[k][t] ? `（${ctx.inv[k][t]}）` : ''), () => { ctx.sfx.click(); tierOf[k] = t; open = null; render(); }, { 'aria-selected': String((tierOf[k] || 'std') === t) }))),
+          tierRow(k, tierOf[k] || 'std')))),
     ],
     tools: toolsView,
-    book: () => [
-      el('div', { class: 'pc-card pc-sum' }, el('span', { text: '手上現金' }), el('strong', { text: money(ctx.money) })),
-      ctx.log.length
-        ? el('ol', { class: 'pc-log' }, ...ctx.log.slice(-100).reverse().map(e => el('li', {}, el('b', { text: `第 ${e.day} 天` }), el('span', { text: e.text }))))
-        : el('p', { class: 'pc-empty', text: '帳本還是白的，連咖啡漬都沒有。' }),
-    ],
+    scrap: () => [scrapCard()],
     dark: darkView,
   };
-
-  function render() {
-    const act = shell.contains(document.activeElement) ? document.activeElement : null, top = body.scrollTop;
-    const had = act?.dataset.f, box = act?.closest('[data-item]')?.dataset.item;
-    clock.textContent = `第 ${ctx.day} 天　${ctx.clock}`;
-    cashText.textContent = money(ctx.money);
-    const waiting = ctx.bookings?.filter(b => b.status === 'new').length;
-    const hiring = ctx.crew?.applicants?.length;
-    for (const b of tabs.children) {
-      const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on));
-      if (b.dataset.tab === 'jobs') b.replaceChildren('預約', ...waiting ? [el('span', { class: 'pc-badge', text: String(waiting), 'aria-label': `${waiting} 筆未回覆` })] : []);
-      if (b.dataset.tab === 'team') b.replaceChildren('車隊', ...ctx.team?.applicants?.length ? [el('span', { class: 'pc-badge', text: String(ctx.team.applicants.length), 'aria-label': `${ctx.team.applicants.length} 位車手應徵` })] : []);
-      if (b.dataset.tab === 'crew') b.replaceChildren('小弟', ...hiring ? [el('span', { class: 'pc-badge', text: String(hiring), 'aria-label': `${hiring} 位等面試` })] : []);
-    }
-    body.replaceChildren(...views[tab]());
-    body.scrollTop = top;
-    if (had) {
-      let next = shell.querySelector(`[data-f="${had}"]`);
-      // 按完變成不能按：焦點移到同一列還能按的按鈕，沒有就回分頁
-      // 整顆按鈕不見了（接單、買完）也一樣
-      if (!next || next.disabled) next = (next?.closest('[data-item]') || (box && shell.querySelector(`[data-item="${box}"]`)))?.querySelector('button:not(:disabled)');
-      (next || tabs.querySelector(`[data-tab="${tab}"]`)).focus({ preventScroll: true });
-    }
-    // 有新訊息：捲到最後一句，選項跟著露出來
-    if (chatNew && tab === 'dark') {
-      const picks = body.querySelector('.pc-picks') || body.querySelector('.pc-chat'), last = body.querySelector('.pc-say:last-child');
-      if (picks && last) {
-        const base = body.getBoundingClientRect(), up = last.getBoundingClientRect().top - base.top - 8;
-        body.scrollTop += Math.min(up, Math.max(0, picks.getBoundingClientRect().bottom - base.bottom + 8));
-      }
-      chatNew = false;
-    }
-  }
-  render();
-  return { refresh: render };
+  return {
+    views, sync() { ctx = getCtx(); return ctx; }, reset() { open = null; firing = null; },
+    takeChat() { const n = chatNew; chatNew = false; return n; },
+  };
 }
+// 同一天重看同一份情報，要是同一段話
+export const tipWords = (day, t, level) => tipText({ ...t, known: level }, level, seeded(`${day}/${t.id}/${level}`));

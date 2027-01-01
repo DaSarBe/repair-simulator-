@@ -41,7 +41,7 @@ export function makeView({ cam }) {
   const v = new THREE.Vector3(), q = new THREE.Vector3();
   const seat = (car, helmet) => { if (who === car) return; if (man) man.remove(); who = car; man = null; if (!car) return; const b = makeDriver(helmet); b.position.copy(car.eye); b.position.z += .22; man = seatPerson(car.body, b, b.position, { name: '老闆', helmet: helmet ? 0xffd83a : 0 }); };
   return {
-    get i() { return i; }, get name() { return VIEWS[i]; }, back: false,
+    names: VIEWS, get i() { return i; }, get name() { return VIEWS[i]; }, back: false,
     set(n) { i = ((n % 4) + 4) % 4; yaw = null; try { localStorage.setItem(KEY, i); } catch {} return VIEWS[i]; }, next() { return this.set(i + 1); },
     reset() { yaw = null; this.back = false; seat(null); },
     // o：{ car, yaw, steer, v, look, lookP, shake, boxes, walls, tail（後面拖著東西時多退幾公尺）, helmet, slip }

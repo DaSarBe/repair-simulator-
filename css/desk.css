@@ -1,0 +1,30 @@
+/* 電腦版（沒有 body.touch）：沒有搖桿踏板，按鈕變成帶按鍵提示的橫條 */
+body:not(.touch){--top:20px;--bot:22px;--lft:24px;--rgt:24px}
+body:not(.touch) kbd{display:inline-block}
+body:not(.touch) #acts{left:50%;right:auto;translate:-50% 0;align-items:center;width:max-content;max-width:min(640px,70vw)}
+body:not(.touch) .alts{align-items:center;margin:0}
+body:not(.touch) .act{width:auto;height:52px;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:8px}
+body:not(.touch) .act .ic{width:24px;height:24px}
+body:not(.touch) .act-label{position:static;max-width:360px;background:none;padding:0;text-align:left}
+body:not(.touch) .act-ring{inset:auto 8px 3px 8px;height:4px;border-radius:2px;-webkit-mask:none;mask:none;background:linear-gradient(90deg,var(--yel) calc(var(--p)*100%),transparent 0)}
+body.drive:not(.touch) #acts{bottom:90px;flex-direction:column-reverse}
+body:not(.touch) #phoneb,body.drive:not(.touch) #phoneb{top:auto;right:var(--rgt);bottom:var(--bot);width:auto;height:52px;flex-direction:row;gap:8px;padding:0 14px;border-radius:8px}
+body.drive:not(.touch) #dash{left:auto;right:var(--rgt);translate:0;bottom:86px;text-align:right}
+body.drive:not(.touch) #eye,body.gp:not(.touch) #eye{right:170px;bottom:var(--bot);flex-direction:row;gap:8px;min-height:52px}
+body.gp:not(.touch) #eye{right:var(--rgt)}
+body.gp:not(.touch) #orders{top:var(--top);right:220px}
+body:not(.touch) #nav{width:160px;height:160px}
+body:not(.touch):is(.drive,.out) #notes{top:calc(var(--top) + 172px);right:var(--rgt)}
+body:not(.touch) #focus{right:auto;left:50%;translate:-50% 0;bottom:var(--bot);grid-auto-flow:column}
+body:not(.touch) #focus button{width:auto;padding:0 16px}
+body:not(.touch) #side{bottom:var(--bot);max-width:min(320px,30vw)}
+body:not(.touch) #card{bottom:90px;width:360px;max-height:calc(100% - 180px)}
+body:not(.touch) #say.deal kbd{display:inline-block}
+body:not(.touch) #say.deal button b{padding-right:28px}
+body:not(.touch) #say button:hover{background:var(--blue)}
+body:not(.touch) :is(.alt,.act,#phoneb,#leave,#eye,#orders button,.p-body button,.p-nav button,#card button,.sheet button):hover:not(:disabled){filter:brightness(1.25)}
+body:not(.touch) #phone{top:auto;left:auto;right:20px;bottom:16px;width:340px;height:min(660px,calc(100% - 32px))}
+body.has-phone:not(.touch) #goal{max-width:440px}
+body:not(.touch) .race-list{width:190px}
+body:not(.touch) .race-side{width:164px}
+body:not(.touch) .race-btns button kbd{margin-left:6px}

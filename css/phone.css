@@ -1,0 +1,216 @@
+/* 手機：薄型手持機停在右側，左下搖桿照用。內容兩套 class：樣品的（card row btn…）和沿用車廠電腦的 pc-* */
+#phone{position:fixed;right:calc(var(--sar) + 6px);bottom:calc(var(--sab) + 4px);width:min(292px,calc(100% - var(--sal) - var(--sar) - 126px));height:min(620px,calc(100% - var(--sat) - 100px));z-index:4;animation:rise .25s ease-out;touch-action:manipulation}
+@keyframes rise{from{translate:0 30px;opacity:0}}
+.p-case{position:relative;height:100%;padding:7px 6px;background:#1b232e;border:1px solid #6d7d90;border-radius:26px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.p-ant,.p-rail{display:none}
+.p-side{position:absolute;right:-4px;top:72px;width:4px;height:46px;background:var(--yel);border-radius:0 3px 3px 0}
+.p-screen{height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:19px;background:#0f1722;--card:#1a2534;--sub:rgba(127,145,170,.18)}
+.p-status{display:flex;align-items:center;gap:8px;padding:5px 12px 3px;font-size:var(--fs-s);font-weight:800;white-space:nowrap}
+.p-status .p-day{flex:1;color:var(--dim);font-weight:500}.p-status .num{font-size:19px}
+.p-name{display:none;font:400 18px/1.2 var(--sign)}
+.p-title{padding:0 12px 4px;border-bottom:2px solid var(--blue)}.p-title h2{font-size:22px}
+.p-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.p-body>*{flex:none}
+.p-nav{display:grid;grid-template-columns:1fr 1fr 1.3fr;border-top:1px solid var(--line)}
+.p-nav button{display:flex;align-items:center;justify-content:center;gap:4px;padding:0;background:none;border-radius:0;font-size:var(--fs-s)}
+.p-body button{font-size:var(--fs-s);padding:5px 8px}
+
+/* 桌面 */
+.next{display:grid;width:100%;text-align:left;border-radius:var(--rad)}
+.p-body .next{padding:10px 12px}
+.next small,.next span{font-size:var(--fs-s)}.next small{font-weight:500}.next b{font:400 21px/1.3 var(--sign)}.next span{color:var(--yel)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 2px;padding-top:6px}
+.p-body .app{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;padding:0;background:none}
+.app i{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);border-bottom:3px solid var(--blue)}
+.app i .ic{width:25px;height:25px}
+.app span{font-size:var(--fs-s);font-weight:700}
+.app-msg i{border-bottom-color:var(--red)}.app-parts i,.app-book i,.app-shop i{border-bottom-color:var(--yel)}
+.app em{position:absolute;top:-6px;right:0;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--red);font:800 var(--fs-s)/20px var(--body);font-style:normal;text-align:center}
+
+/* 卡片與通用元件 */
+.card,#phone .pc-card{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:var(--rad);background:var(--card);border:1px solid transparent}
+.card header,#phone .pc-card header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px}
+.card h3,#phone .pc-card h3{font-size:16px}
+.card p,#phone .pc-card p{font-size:var(--fs-s)}
+.tag{font-style:normal;font-size:var(--fs-s);font-weight:700;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 6px;white-space:nowrap}
+.trend{font-size:var(--fs-s);color:var(--dim)}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:var(--fs-s);border-bottom:1px solid var(--line);padding-bottom:3px}
+.row span{color:var(--dim);white-space:nowrap}.row b{text-align:right}.row em{font-style:normal}
+.p-body :is(.bad,.lack){color:var(--bad)}.p-body .good{color:var(--good);font-weight:700}.money{color:var(--yel)}
+.p-body .btn{width:auto;border:1px solid transparent;flex:none}
+.p-body .btn.hot{background:var(--red)}.p-body .btn.yel{background:var(--yel);color:#2a1c00}
+.p-body .btn.line,.p-body .btn.ghost{background:transparent;border-color:var(--line-2)}
+.p-body .btn.sly{background:transparent;border:1px dashed var(--yel);color:var(--yel)}
+.p-body .btn.on{outline:2px solid var(--yel)}.p-body .btn.wide{width:100%}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.three{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:5px}
+.meter,#phone .pc-exp,#phone .pc-bar{height:7px;flex:none;overflow:hidden;border-radius:4px;background:var(--line)}
+.meter b,#phone .pc-exp i,#phone .pc-bar i{display:block;height:100%;background:var(--ok)}.meter.low b{background:var(--red)}
+.quote{color:var(--dim)}
+.hint,.foot{font-size:var(--fs-s);color:var(--dim)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:3px;border-radius:8px;background:var(--sub)}
+.p-body .seg button{min-width:0;padding:0 2px;border-radius:6px;background:none}
+.p-body .seg button[aria-selected=true],.p-body .seg button[aria-pressed=true]{background:var(--blue)}
+.seg em{font-style:normal;display:inline-block;margin-left:4px;min-width:18px;border-radius:9px;background:var(--red)}
+.boss{border-left:3px solid var(--red);padding:2px 10px}
+.boss b{font:400 18px/1.3 var(--sign)}.boss p{font-size:var(--fs-s);font-weight:700}.boss small{font-size:var(--fs-s);color:var(--dim)}
+.haggle{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--yel);border-radius:8px}
+.haggle .three{grid-template-columns:repeat(3,minmax(0,1fr))}.haggle small{font-size:var(--fs-s);color:var(--dim)}
+
+/* 訊息 */
+.p-body .thread{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:8px;text-align:left;border-radius:var(--rad);background:var(--card)}
+.thread span{flex:1}.thread span b{display:block;font-size:var(--fs-m)}.thread small{display:block;font-size:var(--fs-s);font-weight:500;color:var(--dim);line-height:1.35}
+.thread .tag{display:none}
+.face{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:400 20px/1 var(--sign);font-style:normal;background:var(--blue)}
+.f-lamp{background:#3a4c63;color:var(--yel)}.f-chief{background:var(--ok-bg)}.f-crew{background:#8a5a14}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.chat-title{font-size:var(--fs-l)}
+.p-body .say,#phone .pc-say,#phone .pc-msg{max-width:88%;align-self:flex-start;padding:7px 11px;font-size:var(--fs-s);border-radius:3px 12px 12px 12px;background:var(--card)}
+.p-body .say.me,#phone .pc-say.pc-me{align-self:flex-end;background:var(--yel);color:#2a1c00;border-radius:12px 3px 12px 12px;font-weight:800}
+
+/* 地圖：canvas 畫底圖，圖釘疊上面 */
+.map{position:relative;flex:none;overflow:hidden;border-radius:var(--rad);background:#24384a}
+.bigmap{display:block;width:100%;height:auto}
+.p-body .pin{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;display:grid;place-items:center;background:none}
+.pin i{width:18px;height:18px;border-radius:50% 50% 50% 0;rotate:-45deg;background:var(--blue);border:2px solid var(--white)}
+.pin.orange i{background:#e8720c}.pin.yel i{background:var(--yel)}.pin.red i{background:var(--red)}.pin.white i{background:#b6c2d2}
+.pin.on i{width:28px;height:28px;border-width:3px}
+
+/* 帳本、設定 */
+.big-money{padding:2px 4px}.big-money small{font-size:var(--fs-s);color:var(--dim)}.big-money b{display:block;font-size:38px}
+.log{list-style:none;margin:0;padding:0;font-size:var(--fs-s)}
+.log li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line)}.log span{color:var(--dim)}.log em{font-style:normal;font-variant-numeric:tabular-nums}
+.p-body .switch{display:flex;justify-content:space-between;align-items:center;width:100%;padding:0;background:none;font-size:var(--fs-m)}
+.switch i{position:relative;width:48px;height:28px;border-radius:14px;background:#55657a}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--white);transition:left .15s}
+.switch[aria-checked=true] i{background:var(--ok)}.switch[aria-checked=true] i::after{left:23px}
+.paints,#phone .pc-paints{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.p-body .paints button,#phone .pc-paints button.pc-paint{width:auto;min-width:0;padding:0;border-radius:6px;background:var(--c);border:2px solid var(--line)}
+.p-body .paints button[aria-pressed=true],#phone .pc-paints button.pc-paint[aria-pressed=true]{border:3px solid var(--white);box-shadow:inset 0 0 0 2px var(--ink)}
+.p-body textarea,#phone .pc-numrow input{width:100%;font:500 16px/1.4 ui-monospace,Menlo,monospace;padding:8px;color:var(--text);background:var(--sub);border:1px solid var(--line);border-radius:6px;resize:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+.help{font-size:var(--fs-s)}.help ul{margin:0;padding-left:18px}
+
+/* ---------- 沿用車廠電腦的畫面 ---------- */
+#phone .pc,#phone .pc-window{display:contents}
+#phone .pc-grid{display:flex;flex-direction:column;gap:8px}
+#phone .pc-card>*,#phone .pc-phone>*{flex:none}
+#phone .p-body button:not(.pc-plain,.pc-sell,.pc-danger,.btn,.app,.thread,.next,.pin,.switch,.pc-paint,.seg button){background:var(--blue);border:1px solid transparent}
+#phone .p-body button.pc-sell{background:var(--yel);color:#2a1c00;border:1px solid transparent}
+#phone .p-body button.pc-plain{background:transparent;border:1px solid var(--line-2);color:var(--text)}
+#phone .p-body button.pc-danger{background:var(--red);border:1px solid transparent}
+#phone .p-body button:disabled:disabled{background:var(--sub);color:var(--dim);border-color:transparent;opacity:.8}
+#phone .pc-trend{font-size:var(--fs-s);color:var(--dim);font-weight:700}
+#phone .pc-up{color:var(--bad)}#phone .pc-down{color:var(--good)}
+#phone .pc-boss{border-left:3px solid var(--red);padding:2px 10px}
+#phone .pc-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+#phone .pc-who b{font:400 18px/1.3 var(--sign)}#phone .pc-who span{font-size:var(--fs-s);color:var(--dim)}
+#phone .pc-bubble{font-size:var(--fs-s);font-weight:700}
+#phone .pc-tier{display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--line)}
+#phone .pc-tname{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:var(--fs-s)}
+#phone .pc-tname b{font-size:var(--fs-m)}#phone .pc-tname span{color:var(--dim)}#phone .pc-tname em{font-style:normal;font-weight:800;color:var(--yel)}
+#phone .pc-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px;gap:5px}
+#phone .pc-btns button{padding:4px 2px}
+#phone :is(.pc-btns.pc-two,.pc-sides,.pc-answer){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#phone .pc-answer.pc-one{grid-template-columns:minmax(0,1fr)}
+#phone .pc-haggle{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--yel);border-radius:8px}
+#phone .pc-haggle p{color:var(--dim)}
+#phone .pc-sides{padding:3px;border-radius:8px;background:var(--sub)}
+#phone .pc-sides button.pc-plain{border:0}
+#phone .pc-sides button.pc-plain[aria-pressed=true]{background:var(--blue)}
+#phone .pc-pcts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#phone .pc-sum{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:var(--fs-s);font-weight:800}
+#phone .pc-sum strong{font:400 32px/1.1 var(--sign);font-variant-numeric:tabular-nums}
+#phone .pc-log{list-style:none;margin:0;padding:0;font-size:var(--fs-s)}
+#phone .pc-log li{display:flex;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line)}
+#phone .pc-log b{flex:none;color:var(--dim)}
+#phone .pc-empty{padding:16px 6px;text-align:center;font-size:var(--fs-s);color:var(--dim)}
+#phone :is(.pc-hint,.pc-note){font-size:var(--fs-s);color:var(--dim);font-weight:500}
+#phone .pc-badge{display:inline-block;min-width:20px;margin-left:4px;padding:0 5px;border-radius:10px;background:var(--red);font-size:var(--fs-s);line-height:20px}
+#phone .pc-dot{display:inline-block;align-self:center;width:14px;height:14px;border-radius:50%;border:2px solid var(--white);vertical-align:-1px}
+/* 預約 */
+#phone .pc-job.pc-yes{border-color:var(--blue)}
+#phone .pc-job:is(.pc-no,.pc-done,.pc-missed){opacity:.65}
+#phone .pc-when{color:var(--yel);font-size:var(--fs-s);font-variant-numeric:tabular-nums}
+#phone .pc-car{color:var(--dim);font-weight:700}
+#phone .pc-msg{background:var(--sub)}
+#phone .pc-wants{list-style:none;margin:0;padding:0;font-size:var(--fs-s)}
+#phone .pc-wants li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:2px 0}
+#phone .pc-wants span{color:var(--dim)}
+#phone .pc-offer{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--fs-s);font-weight:700}
+#phone .pc-offer strong{font:400 24px/1.1 var(--sign);color:var(--yel);font-variant-numeric:tabular-nums}
+#phone :is(.pc-lack,.pc-bad){color:var(--bad);font-weight:800;font-size:var(--fs-s)}
+#phone .pc-ready{color:var(--good);font-weight:800}
+#phone .pc-state{font-weight:800}
+/* 路燈哥 */
+#phone .pc-avatar{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:#2b3a4d}
+#phone .pc-avatar svg{display:block;width:100%;height:100%}
+#phone .pc-dark{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 12px;border-radius:var(--rad);background:var(--card);text-align:center}
+#phone .pc-dark h3{font:400 26px/1.2 var(--sign);color:var(--yel)}
+#phone .pc-phone{display:flex;flex-direction:column;gap:8px}
+#phone .pc-contact{display:flex;align-items:center;gap:10px}
+#phone .pc-contact .pc-avatar{width:44px;height:44px}
+#phone .pc-contact h3{font-size:var(--fs-l);color:var(--yel)}
+#phone .pc-contact span{font-size:var(--fs-s);color:var(--dim)}#phone .pc-contact span.pc-online{color:var(--good)}
+#phone .pc-heat{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-s)}
+#phone .pc-heat>div:first-child{display:flex;justify-content:space-between;font-weight:800}
+#phone .pc-heat p{font-size:var(--fs-s);color:var(--dim)}
+#phone .pc-heat1 .pc-bar i{background:var(--yel)}#phone .pc-heat2 .pc-bar i{background:#ff9d2e}#phone .pc-heat3 .pc-bar i{background:#ff4a3d}
+#phone .pc-chat{display:flex;flex-direction:column;gap:6px}
+#phone .pc-picks{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+#phone .pc-pick{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-s)}
+#phone .pc-intel ul{list-style:none;margin:0;padding:0}
+#phone .pc-intel li{display:grid;padding:5px 0;border-top:1px solid var(--line);font-size:var(--fs-s)}
+#phone .pc-intel li span{color:var(--dim)}
+/* 人手、廠房、廢料 */
+#phone .pc-lv{font-size:var(--fs-s);color:var(--dim)}
+#phone .pc-quirk{display:grid}#phone .pc-quirk b{color:var(--yel)}
+#phone .pc-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding-top:4px;border-top:1px solid var(--line);font-size:var(--fs-s)}
+#phone .pc-facts span{color:var(--dim)}#phone .pc-facts b{text-align:right}
+#phone .pc-bays{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px}
+#phone .pc-bays button.pc-plain[aria-pressed=true]{background:var(--blue);border-color:var(--blue)}
+#phone .pc-group{margin:6px 0 0;padding-bottom:3px;font-size:var(--fs-m);border-bottom:2px solid var(--blue)}
+#phone .pc-tool.pc-own{border-color:var(--blue)}
+#phone .pc-tool.pc-locked{border:1px dashed var(--line-2);color:var(--dim)}
+#phone .pc-scrap ul{list-style:none;margin:0;padding:0}
+#phone .pc-scrap li{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-s)}
+/* 車隊 */
+#phone .pc-stat{display:grid;grid-template-columns:2.6em minmax(0,1fr) 2.2em;gap:6px;align-items:center;font-size:var(--fs-s);font-weight:800}
+#phone .pc-stat span{color:var(--dim)}#phone .pc-stat b{text-align:right;font-variant-numeric:tabular-nums}
+#phone .pc-purse{list-style:none;margin:0;padding:0;font-size:var(--fs-s)}
+#phone .pc-purse li{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+#phone .pc-purse li:first-child{color:var(--yel)}
+#phone .pc-how{padding:6px 8px;border:1px dashed var(--yel);border-radius:6px;font-weight:700}
+#phone .pc-tunes{display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--line)}
+#phone .pc-tune{display:flex;flex-direction:column;gap:3px}
+#phone .pc-numrow{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--line);font-size:var(--fs-s);font-weight:800}
+#phone .pc-numrow label{display:flex;align-items:center;gap:8px}
+#phone .pc-numrow input{width:5em;min-height:44px;text-align:center;font:800 18px var(--body)}
+
+/* ---------- 手機開著時，其他東西讓位 ---------- */
+.has-phone :is(#acts,#cash,#mark,#notes,#phoneb,#nav,#focus,#side,#turn,#leave,#sel,#eye,#orders,#dash,#pedals){display:none!important}
+.touch.has-phone #stick{left:calc(var(--sal) + 12px);width:104px;height:104px}
+body.has-phone #goal{max-width:100%}
+
+@media(orientation:landscape){
+  .map{width:min(100%,max(150px,calc(100vh - 170px)));margin-inline:auto}
+  /* 高度少：標題併進狀態列，返回／收起改成右邊直排 */
+  #phone{top:calc(var(--sat) + 8px);bottom:max(8px,calc(var(--sab) - 8px));right:max(8px,calc(var(--sar) - 10px));width:min(344px,45%);height:auto}
+  .p-case{border-radius:20px;padding:6px}.p-screen{border-radius:15px;display:grid;grid-template-columns:minmax(0,1fr) 46px;grid-template-rows:auto minmax(0,1fr)}
+  .p-status{grid-area:1/1;padding:4px 10px 2px;border-bottom:2px solid var(--blue)}
+  .p-screen:has(.p-name) .p-title{display:none}
+  .p-screen:not(:has(.p-name)){grid-template-rows:auto auto minmax(0,1fr)}
+  .p-screen:not(:has(.p-name)) .p-title{grid-area:2/1}
+  .p-name{display:block}.p-name:empty{display:none}.p-name:not(:empty)~.p-day{visibility:hidden}
+  .p-body{grid-area:-2/1/-1/2}
+  .p-nav{grid-area:1/2/-1/3;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr 1.4fr;border-top:0;border-left:1px solid var(--line)}
+  .p-nav button{flex-direction:column;gap:2px}
+  body.has-phone #goal{max-width:calc(100vw - min(344px,45vw) - var(--sal) - var(--sar) - 40px)}
+  body.has-phone #toast{left:calc(var(--lft) + 20vw)}
+  .grid{gap:10px 2px;padding-top:4px}
+  .p-body .next{padding:6px 10px}.next b{font-size:18px}
+}
+@media(orientation:portrait) and (max-height:760px){.p-nav button{min-height:44px}.app i{width:44px;height:44px}.grid{gap:8px 2px}}
+.card>.seg{margin:0 -5px}
+#phone :is(.pc-haggle,.haggle) button{padding-inline:2px;white-space:nowrap}
+/* 矮的直拿：手機開著時，提示暫時蓋在任務那一行上，不蓋住手機 */
+@media(orientation:portrait) and (max-height:760px){body.has-phone #toast{top:var(--top)!important;z-index:9}}
