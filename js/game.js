@@ -194,7 +194,7 @@ function logSum() { let inc = 0, out = 0; for (const e of G.log) if (e.day === G
 function startPhone() {
   phone = makePhone($('#phone'), $('#phoneb'), {
     sfx, ctx: phoneCtx, rookie: () => !G.tut, // 第一單還在學，先不用紅點催人
-    jobs: jobCards, aim: nextAim, walkTo: leadTo, follow: doGoal, pins: mapPins, drawMap: townMap, help: helpHtml, walking: () => fingers.size > 0,
+    jobs: jobCards, aim: nextAim, walkTo: leadTo, follow: doGoal, leaveTrack, pins: mapPins, drawMap: townMap, help: helpHtml, walking: () => fingers.size > 0,
     next: () => ({ t: obj.t, step: obj.step, of: obj.of, can: !!(obj.can && obj.p || obj.open), going: !!auto, dist: obj.p && mode !== 'drive' ? `${Math.max(1, Math.round(Math.hypot(obj.p.x - me.x, obj.p.z - me.z)))} 公尺` : obj.dist || '' }),
     crewMail: () => G.crew.filter(m => m.st === 'ready').map(m => { const j = G.jobs.find(j => j && j.crew === m.id); return j && { id: m.id, name: m.name, text: `老闆，${j.p.name}的車修好了，來驗收`, left: Math.max(1, Math.ceil(j.ready)) }; }).filter(Boolean),
     crewReply: (id, ok) => { const m = G.crew.find(m => m.id === id), j = G.jobs.find(j => j && j.crew === id); if (!m || !j || m.st !== 'ready') return; if (ok) return crewDeliver(m, j); m.mood = Math.max(.3, m.mood - .05); workers.get(id).bubble(lines(m, 'scold'), 3); j.ready = 0; crewWork(m, j); },
@@ -741,16 +741,17 @@ function raceActs(E, hit) { // 對著車看：先修離準星最近的掉落零�
 }
 function goTrack() {
   if (G.bag.length || H.state !== 'calm') return toast('先把背包裡的東西處理掉，賽道門口有員警'); if (G.jobs.some(j => j && j.mod)) return toast('改車客還在等你'); if (G.time >= 1440) return toast('太晚了，賽道關門了');
-  fade('載著賽車，沿著海邊開……', () => { away = true; track.setActive(true); G.time = Math.min(1500, G.time + 30); const s = track.spots.arrive; me.x = s.x; me.z = s.z; me.ox = null; me.yaw = s.yaw || 0; me.pitch = 0; parkRc(); const n = raceDay(G.day, G.wins); track.crowd(n.race ? .35 + fameLevel(G.fame).crowd * .65 : .08); trackBoard(); hud(); }, () => { lock(); const n = raceDay(G.day, G.wins); toast(n.race && G.raced !== G.day ? `今天是「${n.name}」，去報名台報名` : '今天沒比賽，可以練習跑計時', 5); });
+  fade('載著賽車，沿著海邊開……', () => { away = true; track.setActive(true); G.time = Math.min(1500, G.time + 30); const s = track.spots.arrive; me.x = s.x; me.z = s.z; me.ox = null; me.yaw = s.yaw || 0; me.pitch = 0; parkRc(); const n = raceDay(G.day, G.wins); track.crowd(n.race ? .35 + fameLevel(G.fame).crowd * .65 : .08); trackBoard(); hud(); }, () => { lock(); const n = raceDay(G.day, G.wins); toast(n.race && G.raced !== G.day ? `今天是「${n.name}」，去報名台報名` : '今天沒比賽，可以練習跑計時。要回去在大門口，或手機「地圖」', 5); });
 }
 function home() { away = false; track.setActive(false); parkRc(); me.x = rcHome().x - 2.2; me.z = 9; me.yaw = 0; me.pitch = 0; }
-function leaveTrack() { fade('把賽車綁上拖車，回家', () => { home(); G.time = Math.min(1500, G.time + 30); hud(); save(); }, () => lock()); }
+function leaveTrack() { if (!away || racing || busy) return; phone.close(); fade('把賽車綁上拖車，回家', () => { home(); G.time = Math.min(1500, G.time + 30); hud(); save(); }, () => lock()); }
 function trackBoard(l) { const n = nextRace(G.day, G.wins); track.board(l || ['大碰灣國際賽道', `下一場：${n.inDays ? n.weekday : '今天'}`, n.name, `我們的最佳圈 ${G.best ? lapT(G.best) : '還沒跑過'}`, `出賽 ${G.races} 場，${G.wins} 勝`]); }
 const lapT = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 function trackActs(E) {
   const n = (p, r) => p && Math.hypot(p.x - me.x, p.z - me.z) < r, s = track.spots, d = raceDay(G.day, G.wins);
   if (n(s.signup, 3)) { const a = [E('練習跑計時', () => ready(() => runRace(null, true)))]; if (d.race && G.raced !== G.day) a.unshift(E(`報名「${d.name}」`, signup)), a[1].key = 'F'; return a; }
   if (n(s.board, 3)) return [E('看成績', () => say('成績看板', `出賽 ${G.races} 場，${G.wins} 勝。最佳圈 ${G.best ? lapT(G.best) : '還沒跑過'}。人氣稱號「${fameLevel(G.fame).name}」。`, [{ t: '繼續加油' }]))];
+  if (n(s.arrive, 7)) return [E(rc ? '載賽車回車廠' : '開拖車回車廠', leaveTrack, 'F')]; // 大門口就能走
   if (n(s.stand, 3)) return [E('坐一下看海', () => { sfx.good(); toast(pick(['海風很鹹，跟我們的成績一樣有味道', '看台阿伯說：最後一彎要晚一點煞車', '海鷗在看你的香腸']), 4); })];
   if (n(rc ? rc.car.root.position : s.garage, 4)) return [E('載賽車回車廠', leaveTrack, 'F')]; return [];
 }
@@ -1211,7 +1212,7 @@ function goal() {
       if (G.bag.length) { t = '把東西帶回車廠'; p = null; } else if (p && (ask || rep || im)) t = `回車廠：${t}`; else if (p && want === 'lampguy') ; else if (s) { t = `${s.p.name}的車拋錨了，去看看`; p = s.man.g.position.clone().setY(2.2); name = s.p.name; want = 'spot' + s.p.name; } else if (e) { t = '路燈哥說的車就在附近'; p = V(e.x, 2.3, e.z); name = e.spec.name; } else p = null;
       if (!p) { t ||= openHours() ? '回車廠等客人' : '回車廠'; p = V(0, 2.4, 6); name = '車廠'; want = ''; }
     }
-    if (away) { t = raceDay(G.day, G.wins).race && G.raced !== G.day ? '今天有比賽，到報名台報名' : '到報名台可以練習跑計時'; const q = track.spots.signup; p = V(q.x, 2.3, q.z); name = '報名台'; want = ''; }
+    if (away) { t = raceDay(G.day, G.wins).race && G.raced !== G.day ? '今天有比賽，到報名台報名' : '到報名台可以練習跑計時'; let q = track.spots.signup; name = '報名台'; want = ''; if (G.raced === G.day) { t = '比完了，到大門口開拖車回車廠'; q = track.spots.arrive; name = '大門口'; } p = V(q.x, 2.3, q.z); }
     if (H.state === 'alert') t = hiding ? '別動……' : `有人醒了！快躲起來 ${Math.max(0, Math.ceil(H.hideIn))}`; else if (H.state === 'chase') t = hiding ? '憋氣……' : '快跑！甩掉員警，或躲起來';
   } else if (mode === 'chase') { t = chase.got ? '把輪子抱回車子旁邊' : '追那顆輪子！'; p = (chase.got ? drive.car.root.position : chase.wheel.position).clone(); p.y = chase.got ? 2.1 : 1.3; name = chase.got ? '車子' : '輪子'; }
   else if (mode === 'drive' && drive.free) { if (drive.hot) t = H.state === 'chase' ? '先甩掉後面的小綿羊' : '開回車廠門口'; else if (drive.own) t = H.state === 'chase' ? '先甩掉後面的小綿羊' : ''; else if (!drive.link) { const s = spots.find(s => s.D === drive.D); if (s) p = s.car.root.position.clone().setY(2.6); } if (drive.car === tow) t = drive.link ? '拖回車廠門口停好' : drive.near && drive.D !== HOME && spots.some(s => s.D === drive.D) ? (Math.abs(drive.v) < .8 ? '' : '停在故障車前面') : ''; }
@@ -1278,7 +1279,8 @@ function step(dt) {
 // 拿著手機時，畫面往旁邊讓，主角不會被手機擋住
 let shiftX = 0;
 function shiftCam(dt) {
-  const to = phone && phone.on ? $('#phone').offsetWidth / 2 * (mode === 'walk' && hero.third ? .55 : 1) : 0; // 第三人稱的主角本來就站在偏左 shiftX = Math.abs(to - shiftX) < 1 ? to : lerp(shiftX, to, Math.min(1, dt * 9));
+  const to = phone && phone.on ? $('#phone').offsetWidth / 2 * (mode === 'walk' && hero.third ? .36 : 1) : 0; // 第三人稱的主角本來就站在偏左
+  shiftX = Math.abs(to - shiftX) < 1 ? to : lerp(shiftX, to, Math.min(1, dt * 9));
   if (shiftX > .5 && PHONE_OK.includes(mode)) cam.setViewOffset(innerWidth, innerHeight, Math.round(shiftX), 0, innerWidth, innerHeight); else if (cam.view && cam.view.enabled) { shiftX = 0; cam.clearViewOffset(); }
 }
 let last = 0; function frame(t) {

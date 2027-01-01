@@ -60,7 +60,7 @@ export function makePhone(root, button, api) {
     ];
   }
   function mapView() {
-    const pins = api.pins(); if (!pins.length) { const c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c); return [el('div', { class: 'map' }, c), card('大碰灣', '', el('p', { text: '人在賽道。要回小鎮，從賽道門口離開。' }))]; }
+    const pins = api.pins(); if (!pins.length) { const c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c); return [el('div', { class: 'map' }, c), card('大碰灣國際賽道', '', el('p', { text: '比完或不想比了，隨時可以回車廠。' }), btn('leave-track', '開拖車回車廠', api.leaveTrack, 'hot'))]; }
     const p = pins.find(p => p.id === pin) || pins[0], c = el('canvas', { class: 'bigmap', width: '360', height: '360' }); api.drawMap(c);
     return [
       el('div', { class: 'map' }, c, ...pins.map(q => { const b = el('button', { type: 'button', class: `pin ${q.color}${q === p ? ' on' : ''}`, 'data-f': 'pin-' + q.id, 'aria-label': q.name, 'aria-pressed': String(q === p), onclick: () => { sfx.click(); pin = q.id; draw(true); } }, el('i')); b.style.left = q.x + '%'; b.style.top = q.y + '%'; return b; })),
