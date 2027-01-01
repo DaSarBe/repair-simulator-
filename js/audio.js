@@ -1,9 +1,13 @@
 // 全部音效都用程式合成，不需要素材檔
 let ac, master, fx, env, eng, musicOn = false, timer;
 const SKEY = 'fix-anything-sound', VOL = [0, .35, .7, 1]; export const VOLS = ['關', '小', '中', '大']; // 音效（動作、引擎）和環境音（街上、蟲鳴、海浪、收音機）分開調
-const pref = { mute: false, fx: 3, env: 2 }; try { const o = JSON.parse(localStorage.getItem(SKEY)); if (o) { pref.mute = o.mute === true; for (const k of ['fx', 'env']) if (VOL[o[k]] != null) pref[k] = o[k]; } } catch {}
+const pref = { mute: false, fx: 3, env: 2, always: false }; try { const o = JSON.parse(localStorage.getItem(SKEY)); if (o) { pref.mute = o.mute === true; pref.always = o.always === true; for (const k of ['fx', 'env']) if (VOL[o[k]] != null) pref[k] = o[k]; } } catch {}
+// iPhone 的靜音鍵：預設照它的意思；玩家自己開「靜音時也要有聲音」才改（瀏覽器支援 audioSession 才有）
+const session = () => { try { if (navigator.audioSession) navigator.audioSession.type = pref.always ? 'playback' : 'ambient'; } catch {} };
+export const always = () => navigator.audioSession ? pref.always : null;
+export function toggleAlways() { pref.always = !pref.always; session(); keep(); wake(); return pref.always; }
 export function init() {
-  if (ac) return wake();
+  session(); if (ac) return wake();
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 10; lim.attack.value = .004; lim.release.value = .18; lim.connect(ac.destination); // 很多聲音一起響時不破音
   master = ac.createGain(); master.gain.value = pref.mute ? 0 : .5; master.connect(lim);

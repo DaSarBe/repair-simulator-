@@ -12,6 +12,38 @@ loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parse
 const cache = {}, sphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.35), none = () => {};
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler();
 
+// 手機記憶體有限：貼圖縮小（臉留大一點，凹凸貼圖看不太出來可以更小）。電腦維持原畫質
+export const SIZE = { face: 512, color: 384, normal: 256 };
+const isSmall = () => document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches;
+function shrink(root) {
+  const want = new Map(); // 同一張圖可能好幾個材質在用，取最大的需求
+  root.traverse(o => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap']) { const t = o.material[k]; if (!t) continue; const n = k !== 'map' ? SIZE.normal : o.material.name === 'skin' ? SIZE.face : SIZE.color, w = want.get(t.source); want.set(t.source, { n: Math.max(n, w?.n || 0), t: [...(w?.t || []), t] }); } });
+  for (const [source, { n, t }] of want) {
+    const img = source.data, k = n / Math.max(img.width, img.height); if (!(k < 1)) continue;
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    source.data = c; for (const x of t) x.needsUpdate = true;
+  }
+}
+
+// 很久沒出現的人物把顯示卡裡的貼圖和模型放掉（下次出現 three 會自己再傳一次）；
+// 場上一個都不剩的連快取也丟掉，下次用到再重新載入
+const used = new Map(), FREE = 45, FORGET = 120, SEEN = 90, wp = new THREE.Vector3(); let clock = 0, next = 0;
+const track = (id, g, root) => { let u = used.get(id); u || used.set(id, u = { men: new Map(), seen: clock, freed: false }); u.men.set(g, { root, on: clock }); };
+function release(root) { root.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) o.material[k]?.dispose(); o.skeleton?.dispose(); }); }
+export function sweepPeople(cam, scene, dt) {
+  clock += dt; if (clock < next) return; next = clock + 3;
+  for (const [id, u] of used) {
+    let any = false;
+    for (const [g, m] of u.men) {
+      let o = g, shown = true; for (; o.parent; o = o.parent) shown &&= o.visible;
+      if (o === scene) { any = true; m.on = clock; if (shown && g.getWorldPosition(wp).distanceTo(cam.position) < SEEN) { u.seen = clock; u.freed = false; } }
+      else if (clock - m.on > FORGET) u.men.delete(g);
+    }
+    if (!u.freed && clock - u.seen > FREE) { u.freed = true; for (const m of u.men.values()) release(m.root); }
+    if (!any && clock - u.seen > FORGET && cache[id]) { const p = cache[id]; delete cache[id]; used.delete(id); p.then(src => release(src.scene), none); }
+  }
+}
+
 // 模型第一次上場前先編好著色器、貼圖一張一張送進顯示卡，免得畫面卡一下
 let warm = async () => {};
 export function warmWith(renderer, scene) {
@@ -61,6 +93,7 @@ export function loadPerson(name) {
     return loader.parseAsync(b.buffer, '');
   }).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; const m = o.material; m.side = THREE.DoubleSide; if (m.transparent) { m.transparent = false; m.alphaTest = .35; m.depthWrite = true; } } });
+    if (isSmall()) try { shrink(g.scene); } catch (e) { console.warn('貼圖縮不了，用原本的', e); }
     return warm(g.scene).catch(none).then(() => g);
   }).catch(err => { delete cache[id]; throw err; });
 }
@@ -81,7 +114,7 @@ export function wear(man, name, opt = {}) {
     if (opt.dirt) root.traverse(o => { if (o.isMesh && GRIME[o.material.name]) { o.material = o.material.clone(); grime(o.material, uni); } });
     if (opt.glow) root.traverse(o => { if (!o.isMesh || !o.material.map) return; const m = o.material = o.material.clone(); m.emissive.setHex(opt.glow); m.emissiveMap = m.map; }); // 晚上才看得清楚
     for (const a of src.animations) acts[a.name] = mix.clipAction(a);
-    clearTimeout(timer); showBlocks(false); g.add(root); M = { root, mix, acts, faces, bones, cur: null }; play(opt.puppet ? 'Mad' : 'Idle', 0); mix.update(opt.puppet ? 0 : phase);
+    clearTimeout(timer); showBlocks(false); g.add(root); track(WHO[name] || name, g, root); M = { root, mix, acts, faces, bones, cur: null }; play(opt.puppet ? 'Mad' : 'Idle', 0); mix.update(opt.puppet ? 0 : phase);
     const free = () => skels.forEach(s => s.dispose()); g.addEventListener('removed', free); man.model = M; return M;
   }).catch(() => { clearTimeout(timer); showBlocks(true); return null; });
 

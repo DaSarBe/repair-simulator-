@@ -85,6 +85,9 @@ export function levelOf(exp = 0) {
   return { lv: i + 1, name: LV[i][1], from: LV[i][0], next: LV[i + 1]?.[0] ?? null };
 }
 
+// 日薪隨等級漲：Lv5 是剛進來的兩倍
+export const wageOf = m => r50(m.wage * (1 + .25 * (levelOf(m.exp).lv - 1)));
+
 // ---------- 修一台車 ----------
 const BASE = [80, 66, 52, 40, 31], ERR = [.45, .29, .17, .09, .04];
 const WEIGHT = { loose: .35, wrong: .2, used: .2, dent: .25 };
@@ -94,13 +97,13 @@ const kindOf = id => id.replace(/\d+$/, '').replace(/^wheel$/, 'tire');
 // 回傳 { time 秒, mistakes, gain }。犯過的錯會記在 member.learn（下次機率下降）；經驗請呼叫端 member.exp += gain
 export function plan(member, job = {}, up = {}, rnd = Math.random) {
   const faults = job.faults || [], kinds = job.kinds || faults.map(kindOf), q = member.quirk || {};
-  const i = levelOf(member.exp).lv - 1, mood = cl(member.mood ?? 1, .4, 1.2), skill = member.skill ?? 1, has = k => kinds.includes(k), engine = kinds.some(k => ENGINE.includes(k));
+  const i = levelOf(member.exp).lv - 1, mood = cl(member.mood ?? 1, .15, 1.2), sour = mood < .4, skill = member.skill ?? 1, has = k => kinds.includes(k), engine = kinds.some(k => ENGINE.includes(k));
   let time = BASE[i] * (1 + .12 * Math.max(0, faults.length - 1)) / ((q.speed || 1) * skill * (.7 + .3 * mood)) * (.93 + rnd() * .14);
   if (up.gun) time *= .9;
   if (up.comp) time *= .95;
   if (up.changer && has('tire')) time *= .88;
   if (up.crane && engine) time *= .88;
-  time = Math.round(Math.max(18, time));
+  time = Math.round(Math.max(18, time * (sour ? 1.35 : 1)));
 
   const careful = (q.care || 1) * skill * (.55 + .45 * Math.min(1, mood));
   const learn = member.learn ||= {};
@@ -121,28 +124,31 @@ export function plan(member, job = {}, up = {}, rnd = Math.random) {
     mistakes.push(type === 'dent' ? { type, amount: Math.round(8 + rnd() * 20 / (q.drive || 1)) } : { type, part: faults.length ? at(faults, rnd) : null });
     return true;
   };
-  const p = ERR[i] / careful;
+  const p = ERR[i] / careful * (sour ? 1.8 : 1);
   if (draw(p)) draw(p * .25);
   for (const m of mistakes) learn[m.type] = (learn[m.type] || 0) + 1;
   return { time, mistakes, gain: 10 + 5 * Math.max(0, faults.length - 1) };
 }
 
 // ---------- 錢 ----------
-export const overtime = m => r50(m.wage * .5);   // 晚上把風的加班費
-export const hushFee = m => r50(m.wage * .4);    // 貪心小弟要的封口費
+export const overtime = m => r50(wageOf(m) * .5);   // 晚上把風的加班費
+export const hushFee = m => r50(wageOf(m) * .4);    // 貪心小弟要的封口費
 
 // 每天早上發薪。不扣錢，扣款由呼叫端照 paid 處理；心情直接改在 member 上
-export function pay(crew, money) {
+// paid 是今天該發的總額（含付不出來的，呼叫端用 cash() 扣，不夠的自動記欠款）；debt 是牆上還欠多少
+export function pay(crew, money, debt = 0) {
   let paid = 0;
   const unpaid = [], events = [];
   for (const m of crew) {
-    const mood = m.mood ?? 1;
-    if (money - paid >= m.wage) {
-      paid += m.wage;
+    const mood = m.mood ?? 1, wage = wageOf(m);
+    paid += wage;
+    if (money >= paid && !(m.owed && debt > 0)) {
+      m.owed = false;
       m.mood = Math.max(mood, Math.round(Math.min(1, mood + .3) * 100) / 100);
       if (mood < .65) events.push({ id: m.id, text: `${m.name}領到薪水，臉終於不臭了。` });
     } else {
-      m.mood = Math.round(Math.max(.4, mood - .3) * 100) / 100;
+      m.owed = true; // 欠薪：發清以前心情回不來
+      m.mood = Math.round(Math.max(.15, mood - .3) * 100) / 100;
       unpaid.push(m.id);
       events.push({ id: m.id, text: `${m.name}今天沒領到薪水，臉臭得像沒洗的抹布。` });
     }
@@ -164,6 +170,7 @@ const LINES = {
   praise: ['嘿嘿，老闆你講話很中聽。', '再多講一點，我今天可以多修一台。', '我要把這句話錄下來給我媽聽。'],
   scold: ['好啦，我下次注意。', '是螺絲先動手的。', '我有在反省了，你看我的眼神。', '老闆你小聲一點，客人以為你在唱戲。'],
   late: ['老闆，薪水是不是迷路了？', '我的肚子說它有看到今天沒發薪。', '沒關係，我喝空氣就飽了。（臉很臭）'],
+  sour: ['薪水沒看到，事情倒是很多。', '修啦修啦，反正是做功德。', '老闆，你的良心是不是也送修了？', '我動作慢，因為我的薪水也很慢。', '車自己修自己啦，它又沒欠我錢。'],
   swapHonest: ['老闆，你剛剛拆人家的零件，我有看到喔。', '這樣不行啦！我阿嬤知道會拿藤條。', '我眼睛很乾淨，看不得這種事。裝回去好不好？'],
   swapGreedy: ['我什麼都沒看到。不過失憶很貴喔，{fee} 塊。', '老闆，這種事是不是應該分紅？{fee} 就好。', '我的嘴巴有投幣孔，投 {fee} 塊就關起來。'],
   swapNaughty: ['老闆好手法，下次教我。', '嘿嘿，我幫你看著門口，客人的事我不知道。', '換得好，那顆舊的還可以拿來墊桌腳。'],
@@ -179,10 +186,10 @@ const QWORK = {
   nap: '中午快到了沒？枕頭在呼喚我。', sing: '螺～絲～啊～你別走～', clean: '這裡有灰塵，我受不了。', lost: '這台要開去哪？東邊是哪邊？', racer: '修快一點，我想出去兜風。', slow: '急什麼，螺絲也需要感情。',
 };
 export function lines(member, kind, rnd = Math.random) {
-  const list = LINES[kind];
+  const list = (member?.mood ?? 1) < .4 && ['greet', 'start', 'work', 'done'].includes(kind) ? LINES.sour : LINES[kind];
   if (!list) return '';
   const own = kind === 'work' && QWORK[member?.quirk?.id];
-  return at(own ? [...list, own, own] : list, rnd).replace('{fee}', hushFee({ wage: member?.wage || 600 }));
+  return at(own ? [...list, own, own] : list, rnd).replace('{fee}', hushFee(member?.wage ? member : { wage: 600 }));
 }
 
 // ---------- 場景人物 ----------
@@ -298,7 +305,7 @@ export function makeWorker({ scene, makePerson, member }) {
     tick(dt, t = (clock += dt)) {
       let moving = false;
       if (path.length) {
-        const p = path[0], dx = p.x - root.position.x, dz = p.z - root.position.z, d = Math.hypot(dx, dz), step = 1.9 * (.7 + .3 * cl(member.mood ?? 1, .4, 1.2)) * dt;
+        const p = path[0], dx = p.x - root.position.x, dz = p.z - root.position.z, d = Math.hypot(dx, dz), step = 1.9 * (.7 + .3 * cl(member.mood ?? 1, .15, 1.2)) * ((member.mood ?? 1) < .4 ? .7 : 1) * dt;
         if (d <= step) {
           root.position.x = p.x; root.position.z = p.z; path.shift();
           if (!path.length) { const cb = done; done = null; cb?.(); }

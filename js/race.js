@@ -48,7 +48,7 @@ function wallGrid(walls) {
 export function makeRace({ scene, track, sfx, touch = false }) {
   const S = (n, ...a) => { sfx && sfx[n] && sfx[n](...a); };
   let run = null, hud = null;
-  const R = { assist: touch ? .8 : .35, camCar: null, view: null, state: { phase: 'done', t: 0, lap: 0, laps: 0, pos: 0, order: [], me: null, cars: [], best: null, last: null } };
+  const R = { assist: touch ? .8 : .35, handsOff: .65, camCar: null, view: null, state: { phase: 'done', t: 0, lap: 0, laps: 0, pos: 0, order: [], me: null, cars: [], best: null, last: null } };
   const nearWall = wallGrid(track.walls);
 
   // 維修道：折線＋里程
@@ -57,7 +57,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     const len = acc[acc.length - 1];
     const pose = d => { d = clamp(d, 0, len - .01); let i = 1; while (i < acc.length - 1 && acc[i] < d) i++; const a = pts[i - 1], b = pts[i], t = (d - acc[i - 1]) / (acc[i] - acc[i - 1] || 1); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(-(b.x - a.x), -(b.z - a.z)) }; };
     const closest = (x, z) => { let bd = 1e9, bs = 0; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z); if (d < bd) { bd = d; bs = acc[i - 1] + t * (acc[i] - acc[i - 1]); } } return { d: bd, s: bs }; };
-    return { len, pose, closest, box: src.box, boxD: closest(src.box.x, src.box.z).s, inS: src.inS, outS: src.outS, span: mod(src.outS - src.inS, LEN) || 1, limit: src.limit || 12 };
+    return { len, pose, closest, box: src.box, boxD: closest(src.box.x, src.box.z).s, stalls: src.stalls || [src.box], ours: src.ours || 0, inS: src.inS, outS: src.outS, span: mod(src.outS - src.inS, LEN) || 1, limit: src.limit || 12 };
   })();
 
   const emit = (type, data = {}) => { const r = run; if (!r) return; r.opts.onEvent && r.opts.onEvent({ type, ...data }); };
@@ -71,10 +71,10 @@ export function makeRace({ scene, track, sfx, touch = false }) {
   // ---------- 開賽 ----------
   R.start = (opts = {}) => {
     R.stop();
-    const LN = racingLine(), mode = opts.mode || 'race', laps = opts.laps || 3, strength = opts.strength ?? .5;
+    const LN = racingLine(), mode = opts.mode || 'race', laps = opts.laps || 3, strength = opts.strength ?? .5, level = opts.level ?? 1; // level：難度倍率，1 是原本
     let list = opts.entrants || [rivalEntrant('wang', strength)];
     if (mode === 'practice') list = [list.find(e => e.player) || list.find(e => e.ours) || list[0]];
-    run = { opts, mode, laps, strength, LN, t: 0, pt: 0, phase: mode === 'practice' ? 'lights' : 'grid', lightN: 0, lightT: 0, goT: 0, hold: rand(.4, 1.3), radioT: {}, talkT: -9, hudT: 0, endT: null, watch: null, ev: { hits: 0, passes: 0, passed: 0, spins: 0, parts: 0, penalties: 0 }, cars: [], camI: -1, tv: new THREE.Vector3(), rec: [], recT: 0, ghost: null, best: opts.best?.time != null ? opts.best : null };
+    run = { opts, mode, laps, strength, level, LN, t: 0, pt: 0, phase: mode === 'practice' ? 'lights' : 'grid', lightN: 0, lightT: 0, goT: 0, hold: rand(.4, 1.3), radioT: {}, talkT: -9, hudT: 0, endT: null, watch: null, ev: { hits: 0, passes: 0, passed: 0, spins: 0, parts: 0, penalties: 0 }, cars: [], camI: -1, tv: new THREE.Vector3(), rec: [], recT: 0, ghost: null, best: opts.best?.time != null ? opts.best : null };
     const focusI = Math.max(0, list.findIndex(e => e.player) >= 0 ? list.findIndex(e => e.player) : list.findIndex(e => e.ours));
     const slots = track.grid.map((_, i) => i), fs = mode === 'practice' ? 0 : list[focusI].grid ?? Math.min(3, list.length - 1);
     slots.splice(fs, 1); let si = 0;
@@ -84,8 +84,9 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       const sk = d?.skill ? effective(d) : null, expN = .35 + .5 * strength; // 車手能力含等級、怪癖、心情
       // pace：實力係數（1 左右），calm：被逼車時穩不穩
       let pace = .97, calm = .6;
-      if (rv) { pace = .9 + .115 * strength + (rv.pace - .66) * .24; calm = rv.habit === 'late' ? .35 : .55; }
+      if (rv) { pace = .917 + .06 * strength + (rv.pace - .66) * .24; calm = rv.habit === 'late' ? .35 : .55; }
       else if (sk) { pace = .89 + .1 * sk.pace + .012 * sk.brake; calm = sk.calm; }
+      if (rv) pace *= level;
       const mesh = buildRace({ base: e.base || 'sedan', color: e.color, no: e.no ?? i + 1, team: e.team || '自家車隊', accent: e.accent ?? (e.ours || e.player ? 0xffd83a : 0xffffff), driver: !e.player, lead: !!(e.player || e.ours) });
       if (d && d.look && mesh.driver) { const b = mesh.driver, h = mesh.eye.clone(); h.z += .2; const p = seatPerson(mesh.body, b, h, { look: d.look, seed: seedOf(d.crewId || d.id), helmet: 0xffd83a }); mesh.pilot = p; }
       scene.add(mesh.root);
@@ -101,6 +102,9 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       return c;
     });
     run.focus = run.cars[focusI];
+    // 一車一格維修位：自己人停自家車庫前面
+    const free = pit.stalls.filter((_, i) => i !== pit.ours);
+    let bay = 0; for (const c of run.cars) { const b = c === run.focus ? pit.stalls[pit.ours] : free[bay++ % free.length] || pit.stalls[0], d = pit.closest(b.x, b.z).s, p = pit.pose(d); c.stall = b; c.stallD = d; c.ox = b.x - p.x; c.oz = b.z - p.z; }
     R.state = { phase: run.phase, t: 0, lap: 1, laps, pos: 1, order: [...run.cars], me: run.focus, cars: run.cars, best: run.best?.time ?? null, last: null };
     buildHud(); track.lights(0); track.crowd?.(mode === 'race' ? 1 : .15);
     order(); run.rel = run.cars.map(c => c.pos);
@@ -119,7 +123,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
   // ---------- 站長／玩家指令 ----------
   R.order = cmd => {
     if (!run) return; const c = run.focus; if (c.finished) return;
-    if (cmd === 'box') { c.wantPit = c.player ? !c.wantPit : true; if (c.wantPit) radio(c, 'boxnow', { ordered: true }, 2); }
+    if (cmd === 'box') { if (pitGone(c)) { tooLate(c); banner(c.pitted ? '已經進過站了' : '來不及進站了', 2); paintHud(true); return; } c.wantPit = c.player ? !c.wantPit : true; if (c.wantPit) radio(c, 'boxnow', { ordered: true }, 2); }
     else if (['push', 'save', 'normal'].includes(cmd)) { c.order = cmd; if (cmd !== 'normal' && !c.player) radio(c, cmd, {}, 2); }
     emit('order', { cmd, who: c }); paintHud(true);
   };
@@ -150,7 +154,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       r.lightT += h;
       if (r.lightN < 5 && r.lightT > .8) { r.lightT = 0; r.lightN++; track.lights(r.lightN); S('beep', false); emit('lights', { n: r.lightN }); }
       else if (r.lightN === 5) {
-        for (const c of r.cars) if (c.jump && !c.gone && r.hold - r.lightT < .55) { c.gone = true; c.pen += 3; r.ev.penalties++; emit('penalty', { who: c, sec: 3, why: '起跑偷跑' }); banner(`${c.name} 偷跑！加罰 3 秒`); talk(c, 'act', true); }
+        for (const c of r.cars) if (c.jump && !c.gone && r.hold - r.lightT < .55) { c.gone = true; c.pen += 3; c.why = ['偷跑']; r.ev.penalties++; emit('penalty', { who: c, sec: 3, why: '起跑偷跑' }); banner(`${c.name} 偷跑！加罰 3 秒`); talk(c, 'act', true); }
         if (r.lightT > r.hold) {
           r.phase = R.state.phase = 'run'; r.goT = r.pt; track.lights(6); S('beep', true); S('cheer'); banner('衝啊！', 1.2); emit('go'); radio(r.focus, 'start');
         }
@@ -180,7 +184,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     let vmax = c.vmax * dmgF(c); if (grass) vmax = Math.min(vmax, 17); if (sand) vmax = Math.min(vmax, 11); if (surf === 'pit') vmax = Math.min(vmax, pit.limit); if (c.lost != null) vmax = Math.min(vmax, 16);
     const latMax = 18.5 * G, A = R.assist ?? 0, track_ = at(c.s), err = wrap(track_.yaw - c.yaw);
     // 輔助煞車：快要衝出彎才幫忙踩
-    if (A > 0 && vf > 12 && Math.cos(err) > .5) { const tv = r.LN.v(c.s + vf * .3) * Math.sqrt(latMax / A0) * 1.04; if (vf > tv) { br = Math.max(br, clamp((vf - tv) / 4, 0, 1) * A); gas *= 1 - A * .8; } }
+    if (A > 0 && vf > 12 && Math.cos(err) > .5) { c.steered = Math.abs(st) > .3 ? 20 : Math.max(0, (c.steered || 0) - h); const tv = r.LN.v(c.s + vf * .3) * Math.sqrt(latMax / A0) * (c.steered ? 1.04 : R.handsOff); /* 完全不打方向：彎道煞得保守一點 */ if (vf > tv) { br = Math.max(br, clamp((vf - tv) / 4, 0, 1) * A); gas *= 1 - A * .8; } }
     if (gas && !br && vf < vmax) vf += c.acc * gas * (1 - clamp(vf / vmax, 0, 1) ** 2 * .7) * h * (vf < 0 ? 2.5 : 1);
     if (br) { if (vf > .6) vf = Math.max(0, vf - c.brk * br * h); else if (!gas) vf = Math.max(-7, vf - 6 * br * h); }
     if (!gas && !br) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.2 * h);
@@ -196,7 +200,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     c.yaw += c.yawRate * h;
     // 回正輔助：沒在打方向時順著路；手機另外在邊緣拉一把
     if (A > 0 && vf > 4 && Math.abs(err) < 1.1) {
-      if (Math.abs(st) < .2) c.yaw += clamp(wrap(at(c.s + 6 + vf * .35).yaw - c.yaw - Math.atan(c.off * .09)), -.8, .8) * A * 1.9 * h;
+      if (Math.abs(st) < .2) c.yaw += clamp(wrap(at(c.s + 6 + vf * .35).yaw - c.yaw + Math.atan(c.off * .09)), -.8, .8) * A * 1.9 * h;
       const edge = Math.abs(c.off) - (track_.w / 2 - 2); if (edge > 0) c.yaw += clamp(err + Math.sign(c.off) * Math.min(.45, edge * .14), -.6, .6) * A * 2.6 * h;
     }
     const wx = c.vx, wz = c.vz; fx = -Math.sin(c.yaw); fz = -Math.cos(c.yaw);
@@ -212,7 +216,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     walls(c, h, gas);
     if ((grass || sand) && sp > 5) { c.shake = Math.max(c.shake, .012); c.dirt = Math.min(1, c.dirt + h * .07); }
     // 卡住或跑丟就拖回賽道
-    c.stuck = gas > .5 && Math.abs(c.v) < 1 ? c.stuck + h : 0; if (c.stuck > 4) R.reset();
+    if (gas < .5 || c.kx === undefined || Math.hypot(c.x - c.kx, c.z - c.kz) > 4) { c.kx = c.x; c.kz = c.z; c.stuck = 0; } else if ((c.stuck += h) > 4) R.reset(); // 踩著油門 4 秒還在原地：拖回賽道
     const pj = project(c.x, c.z, c.s); c.lost_t = pj.d > 28 ? c.lost_t + h : 0; if (c.lost_t > 1.5) R.reset();
     const wrong = Math.cos(wrap(pj.yaw - c.yaw)) < -.35 && c.v > 3; c.wrongT = wrong ? (c.wrongT || 0) + h : 0;
   }
@@ -340,36 +344,48 @@ export function makeRace({ scene, track, sfx, touch = false }) {
   }
 
   // ---------- 進站 ----------
-  const pitWindow = c => { const r = run; if (c.finished) return false; if (c.lost != null || c.wob) return c.prog > 0 && r.laps * LEN - c.prog > pit.span + 30; return r.mode === 'race' && c.prog > LEN * .6 && c.prog < (r.laps - 1) * LEN + LEN * .4; };
+  const pitWindow = c => { const r = run; if (c.finished || pitGone(c)) return false; if (c.lost != null || c.wob) return c.prog > 0 && r.laps * LEN - c.prog > pit.span + 30; return r.mode === 'race' && c.prog > LEN * .6 && c.prog < (r.laps - 1) * LEN + LEN * .4; };
+  // 最後一次進站入口：最後一圈的 40% 之前最後一個入口（三圈賽就是第 2 圈尾）
+  const lastEntry = () => pit.inS + Math.floor(((run.laps - 1) * LEN + LEN * .4 - pit.inS) / LEN) * LEN;
+  function pitGone(c) {
+    if (run.mode !== 'race' || c.lost != null || c.wob || c.mode !== 'run' || c.prog <= lastEntry() + 14) return false;
+    if (c.player && track.surface(c.x, c.z) === 'pit') { const q = pit.closest(c.x, c.z); if (q.d < 3.5 && q.s < c.stallD - 4) return false; } // 人已經開在維修道裡
+    return true;
+  }
   const pitDue = c => pitWindow(c) && (c.lost != null || c.wantPit || (!c.pitted && !c.player && Math.round((c.prog + mod(pit.inS - c.prog, LEN)) / LEN) >= c.pitLap));
   function enterPit(c, d) {
     c.mode = 'pitin'; c.pd = d; c.pin = d > 1 ? c.prog - pit.span * d / pit.len : c.prog - near(c.prog - pit.inS);
     const p = pit.pose(d); c.bx = c.x - p.x; c.bz = c.z - p.z; c.by = wrap(c.yaw - p.yaw); c.mist = null; c.spinA = 0; c.vo = c.off = 0; c.wrongT = 0;
     emit('pitin', { who: c }); if (c === run.focus) banner('進維修道，限速 ' + Math.round(pit.limit * 3.6), 2);
   }
+  function tooLate(c) {
+    c.wantPit = false; if (c.tooLate || c.pitted || c.finished) return; c.tooLate = true;
+    if (c === run.focus) banner('來不及進站了', 2.4);
+  }
   function pitCheck(c) {
+    if (pitGone(c)) return tooLate(c);
     const r = run, k = Math.floor((c.prog - pit.inS) / LEN), crossed = k > c.k; if (crossed) c.k = k;
     if (c.finished || !pitWindow(c)) return;
     if (crossed && pitDue(c)) return enterPit(c, 0);
     if (!c.player) return;
     // 玩家：按了進站就在入口接手；自己開進維修道也算
     if ((c.wantPit || c.lost != null) && Math.abs(near(c.prog - pit.inS)) < 14 && pitDue(c)) return enterPit(c, 0);
-    if (track.surface(c.x, c.z) === 'pit' && !(c.pitted && c.lost == null && !c.wob)) { const q = pit.closest(c.x, c.z); if (q.d < 3.5 && q.s > 3 && q.s < pit.boxD - 4) enterPit(c, q.s); }
+    if (track.surface(c.x, c.z) === 'pit' && !(c.pitted && c.lost == null && !c.wob)) { const q = pit.closest(c.x, c.z); if (q.d < 3.5 && q.s > 3 && q.s < c.stallD - 4) enterPit(c, q.s); }
   }
   function pitStep(c, h) {
     const r = run;
     if (c.mode === 'stop') {
-      const b = pit.box, k = Math.min(1, h * 6); c.x += (b.x - c.x) * k; c.z += (b.z - c.z) * k; c.yaw += wrap(b.yaw - c.yaw) * k; c.v = c.vx = c.vz = 0; c.brakeOn = true;
+      const b = c.stall, k = Math.min(1, h * 6); c.x += (b.x - c.x) * k; c.z += (b.z - c.z) * k; c.yaw += wrap(b.yaw - c.yaw) * k; c.v = c.vx = c.vz = 0; c.brakeOn = true;
       if (c.timer != null && (c.timer -= h) <= 0) release(c);
       return;
     }
-    const inb = c.mode === 'pitin', left = pit.boxD - c.pd;
+    const inb = c.mode === 'pitin', left = c.stallD - c.pd;
     let tv = pit.limit; if (inb && left < 16) tv = Math.max(1.6, left * .75);
     c.v += clamp(tv - c.v, -20 * h, 7 * h); c.pd += Math.max(0, c.v) * h; c.brakeOn = inb && left < 16;
     const p = pit.pose(c.pd), e = Math.exp(-h * 2.2); c.bx *= e; c.bz *= e; c.by *= e;
-    c.x = p.x + c.bx; c.z = p.z + c.bz; c.yaw = p.yaw + c.by; c.vx = -Math.sin(c.yaw) * c.v; c.vz = -Math.cos(c.yaw) * c.v;
+    const side = inb ? clamp(1 - left / 16, 0, 1) ** 2 : 0; c.x = p.x + c.bx * (1 - side) + c.ox * side; c.z = p.z + c.bz * (1 - side) + c.oz * side; c.yaw = p.yaw + c.by; c.vx = -Math.sin(c.yaw) * c.v; c.vz = -Math.cos(c.yaw) * c.v;
     c.prog = c.pin + pit.span * clamp(c.pd / pit.len, 0, 1); c.steer *= e; c.slip = 0; c.yawRate = 0;
-    if (inb && c.pd >= pit.boxD - .15) stopAtBox(c);
+    if (inb && c.pd >= c.stallD - .15) stopAtBox(c);
     else if (!inb && c.pd >= pit.len - .05) { const pj = project(c.x, c.z, pit.outS); c.mode = 'run'; c.prog += near(pj.s - c.prog); c.s = pj.s; c.off = pj.off; c.k = Math.floor((c.prog - pit.inS) / LEN); emit('pitout', { who: c }); }
   }
   function stopAtBox(c) {
@@ -426,17 +442,17 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     c.lap = clamp(c.lapNo + 1, 1, r.laps);
     if (c === r.focus && !c.player && r.t > (r.idleT ??= 25)) { r.idleT = r.t + (c.quirk?.id === 'talk' ? 18 : 35) + Math.random() * 15; radio(c, 'idle'); }
     if (c === r.focus && c.tyre < .5 && !c.tyreSaid) { c.tyreSaid = true; radio(c, 'tyre', {}, 0); } if (c.tyre > .9) c.tyreSaid = false;
-    if (c === r.focus && !c.pitted && !c.boxSaid && r.mode === 'race' && c.prog > (r.laps - 2) * LEN + LEN * .45) { c.boxSaid = true; radio(c, 'boxnow', { why: 'window' }, 0); }
+    if (c === r.focus && !c.pitted && !c.boxSaid && r.mode === 'race' && c.prog > (r.laps - 2) * LEN + LEN * .45 && c.prog < lastEntry()) { c.boxSaid = true; radio(c, 'boxnow', { why: 'window' }, 0); }
   }
   function finish(c) {
     const r = run; c.finished = true; c.time = r.t - (c.prog - r.laps * LEN) / Math.max(5, c.v);
-    if (r.mode === 'race' && !c.pitted) { c.pen += 20; r.ev.penalties++; emit('penalty', { who: c, sec: 20, why: '沒有進站' }); if (c === r.focus) banner('沒有進站，加罰 20 秒！', 3); }
+    if (r.mode === 'race' && !c.pitted) { c.pen += 20; (c.why ||= []).push('沒進站'); r.ev.penalties++; emit('penalty', { who: c, sec: 20, why: '沒有進站' }); }
     c.mist = null; c.spinA = 0;
     order(); emit('finish', { who: c, pos: c.pos });
-    if (c === r.focus) { S('cheer'); if (r.mode === 'race') radio(c, c.pos === 1 ? 'win' : 'lose', {}, 0); }
+    if (c === r.focus) { S('cheer'); if (r.mode === 'race' && !c.pen) radio(c, c.pos === 1 ? 'win' : 'lose', {}, 0); }
     const first = r.cars.filter(o => o.finished).length === 1;
-    if (first && c.rv) talk(c, 'win', true); else if (c === r.focus && r.mode === 'race') { const o = r.cars.find(o => o.rv && !o.finished); if (o && c.pos <= 3) talk(o, 'lose', true); }
-    if (c === r.focus) banner(r.mode === 'race' ? `衝線！第 ${c.pos} 名` : '練習結束', 3);
+    if (first && c.rv && !c.pen) talk(c, 'win', true); else if (c === r.focus && r.mode === 'race' && !c.pen) { const o = r.cars.find(o => o.rv && !o.finished); if (o && c.pos <= 3) talk(o, 'lose', true); }
+    if (c === r.focus) banner(r.mode !== 'race' ? '練習結束' : c.pen ? `衝線！${c.why.join('、')}，加 ${c.pen} 秒` : `衝線！第 ${c.pos} 名`, 3.5);
   }
   const total = c => c.finished ? c.time + c.pen : 1e6 - c.prog;
   function order() {
@@ -459,9 +475,9 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     R.state.best = r.best.time; r.rec = []; r.recT = 0;
   }
   function record(h) {
-    const r = run, f = r.focus; if (r.mode !== 'practice' || f.finished) return;
+    const r = run, f = r.focus; if (f.finished) return;
     r.recT += h; while (r.recT >= .1) { r.recT -= .1; r.rec.push(Math.round(f.x * 10) / 10, Math.round(f.z * 10) / 10, Math.round(f.yaw * 100) / 100); }
-    const d = r.best?.data;
+    const d = r.mode === 'practice' && r.best?.data; // 正式比賽只錄不播
     if (d?.length) {
       if (!r.ghost) { r.ghost = buildRace({ base: f.e.base || 'sedan', color: 0xbfe8ff, no: f.no, team: '最佳紀錄', driver: false, simple: true }); r.ghost.ghost(); scene.add(r.ghost.root); }
       const u = (r.t - f.lapStart) / .1, i = Math.floor(u) * 3, t = u % 1;
@@ -481,7 +497,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
       return { i: c.i, name: c.name, team: c.team, color: c.color, no: c.no, time, best: c.best, pen, ours: c.ours, player: c.player, total: time + pen, finished: c.finished };
     }).sort((a, b) => a.total - b.total);
     const f = r.focus, pos = rows.findIndex(x => x.i === f.i) + 1;
-    const result = { mode: r.mode, order: rows, pos, best: f.best, ghost: r.best, damage: { body: Math.round(f.damage.body), parts: { ...f.damage.parts } }, events: { ...r.ev }, pitted: f.pitted };
+    const result = { mode: r.mode, level: r.level, order: rows, pos, best: f.best, ghost: r.best, damage: { body: Math.round(f.damage.body), parts: { ...f.damage.parts } }, events: { ...r.ev }, pitted: f.pitted };
     emit('phase', { phase: 'done' });
     r.opts.onFinish && r.opts.onFinish(result);
   }
@@ -511,8 +527,8 @@ export function makeRace({ scene, track, sfx, touch = false }) {
   function broadcast(dt) {
     const r = run, c = r.cars[r.watch] || r.focus, cams = track.cams || [];
     let px, py, pz, key;
-    if (c.mode === 'stop' || (c.mode === 'pitin' && pit.boxD - c.pd < 25)) { // 維修區特寫
-      const b = pit.box, p = at(project(b.x, b.z, pit.inS + pit.span / 2).s), fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), dx = p.x - b.x, dz = p.z - b.z, n = Math.hypot(dx, dz) || 1;
+    if (c.mode === 'stop' || (c.mode === 'pitin' && c.stallD - c.pd < 25)) { // 維修區特寫
+      const b = c.stall, p = at(project(b.x, b.z, pit.inS + pit.span / 2).s), fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), dx = p.x - b.x, dz = p.z - b.z, n = Math.hypot(dx, dz) || 1;
       px = b.x + dx / n * 5 + fx * 5.5; py = 2.7; pz = b.z + dz / n * 5 + fz * 5.5; key = -2;
     } else {
       let i = cams.findIndex(q => mod(c.s - q.s0, LEN) < mod(q.s1 - q.s0, LEN));
@@ -542,7 +558,12 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     document.body.append(el); document.body.classList.add('racing');
     const q = s => el.querySelector(s);
     hud = { el, pos: q('.race-pos'), lap: q('.race-lap'), time: q('.race-time'), speed: q('.race-speed'), tyre: q('.race-tyre b'), note: q('.race-note'), list: [...el.querySelectorAll('.race-list li')], map: q('.race-map').getContext('2d'), gap: q('.race-gap'), lights: q('.race-lights'), banner: q('.race-banner'), say: q('.race-say'), btns: [...el.querySelectorAll('.race-btns button')] };
-    for (const b of hud.btns) b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (k === 'reset') R.reset(); else R.order(k); };
+    for (const b of hud.btns) {
+      // 手機的「回賽道」要按住一下才算，免得轉彎時拇指掃到
+      const hold = touch && f.player && b.dataset.k === 'reset'; let timer = 0; const cancel = () => { clearTimeout(timer); b.classList.remove('holding'); };
+      b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.k; if (hold) { cancel(); b.classList.add('holding'); timer = setTimeout(() => { cancel(); R.reset(); }, 600); } else if (k === 'reset') R.reset(); else R.order(k); };
+      if (hold) { b.classList.add('hold'); b.onpointerup = b.onpointercancel = b.onpointerleave = cancel; b.oncontextmenu = e => e.preventDefault(); }
+    }
     hud.list.forEach((li, i) => li.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); const c = R.state.order[i]; if (c) R.watch(c === run.focus ? null : c.i); });
     paintHud(true);
   }
@@ -562,7 +583,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     set(hud.speed, `${Math.round(Math.abs(f.v) * 3.6)} km/h`);
     hud.tyre.style.width = Math.round(f.tyre * 100) + '%'; hud.tyre.className = f.tyre < .3 ? 'bad' : f.tyre < .65 ? 'mid' : '';
     let note = '', warn = false;
-    const lastChance = !f.pitted && !solo && f.prog > (r.laps - 2) * LEN + LEN * .45 && f.prog < (r.laps - 1) * LEN + 80;
+    const gone = pitGone(f), lastChance = !f.pitted && !solo && f.prog > (r.laps - 2) * LEN + LEN * .45 && f.prog < lastEntry();
     if (f.mode === 'stop') note = '維修中…';
     else if (f.mode !== 'run') note = '維修道';
     else if (f.wrongT > .8) { note = '逆向！掉頭！'; warn = true; }
@@ -570,6 +591,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     else if (f.wob) { note = '輪子在晃…'; warn = true; }
     else if (solo) note = r.best ? `最佳 ${fmt(r.best.time)}` : '最佳 --:--';
     else if (lastChance) { note = '這圈一定要進站！'; warn = true; }
+    else if (gone && !f.pitted) { note = '來不及進站了'; warn = true; }
     else if (f.wantPit) note = '已準備進站';
     else if (f.pitted) note = '已進站';
     else note = f.lapNo ? '可以進站了' : '下一圈起可進站';
@@ -581,7 +603,7 @@ export function makeRace({ scene, track, sfx, touch = false }) {
     });
     const o = R.state.order, i = o.indexOf(f), gap = (a, b) => (Math.max(0, a.prog - b.prog) / Math.max(14, b.v)).toFixed(1);
     set(hud.gap, solo ? (R.state.last ? `上圈 ${fmt(R.state.last)}` : '') : f.finished ? '' : [i > 0 ? (o[i - 1].finished ? '前車已衝線' : `前車 +${gap(o[i - 1], f)}`) : '領先中', i < o.length - 1 ? `後車 -${gap(f, o[i + 1])}` : ''].join('\n'));
-    for (const b of hud.btns) { const k = b.dataset.k; b.classList.toggle('on', k === 'box' ? f.wantPit : k === f.order); if (k === 'box') { b.disabled = solo || f.finished || f.mode !== 'run' || (f.pitted && f.lost == null && !f.wob); if (f.player) set(b, f.wantPit ? '取消進站' : '進站'); } }
+    for (const b of hud.btns) { const k = b.dataset.k; b.classList.toggle('on', k === 'box' ? f.wantPit : k === f.order); if (k === 'box') { b.disabled = solo || f.finished || f.mode !== 'run' || gone || (f.pitted && f.lost == null && !f.wob); if (f.player) set(b, gone && !f.pitted ? '來不及了' : f.wantPit ? '取消進站' : '進站'); } }
     const g = hud.map; g.clearRect(0, 0, 240, 240);
     track.drawMap(g, 240, 240, r.cars.map(c => ({ x: c.x, z: c.z, color: '#' + c.color.toString(16).padStart(6, '0'), me: c === f })));
   }

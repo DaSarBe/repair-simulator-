@@ -3,7 +3,7 @@
 import { el, money, makeViews } from './pc.js';
 import { ic } from './icons.js';
 
-const APPS = [['jobs', '工作', 'jobs'], ['parts', '叫料', 'box'], ['msg', '訊息', 'msg'], ['crew', '人手', 'crew'], ['map', '地圖', 'map'], ['book', '帳本', 'book'], ['shop', '廠房', 'tool'], ['set', '設定', 'set']];
+const APPS = [['jobs', '工作', 'jobs'], ['parts', '叫料', 'box'], ['msg', '訊息', 'msg'], ['crew', '人手', 'crew'], ['map', '地圖', 'map'], ['book', '帳本', 'book'], ['shop', '廠房', 'tool'], ['goal', '收藏', 'star'], ['set', '設定', 'set']];
 const TITLE = Object.fromEntries(APPS);
 const icon = (n, cls) => { const i = el('i', { class: cls }); i.innerHTML = ic(n); return i; };
 
@@ -40,14 +40,17 @@ export function makePhone(root, button, api) {
     if (t.face === 'lamp') return V.dark();
     if (t.face === 'chief') return [head, ...api.tips().map(i => el('p', { class: 'say them' }, el('b', { text: i.name }), i.text))];
     const m = api.crewMail().find(m => 'crew:' + m.id === t.id);
-    return [head, el('p', { class: 'say them', text: `${m.text}。${m.left} 秒沒回我就自己交車。` }), btn('crew-ok', '你看著辦，交車', () => { api.crewReply(m.id, true); go('msg'); }, 'hot'), btn('crew-go', '我過去看，帶我去', () => api.walkTo('crew' + m.id)), btn('crew-no', '退回重修', () => { api.crewReply(m.id, false); go('msg'); }, 'line')];
+    return [head, el('p', { class: 'say them', text: `${m.text}。${m.left} 秒沒回我就自己交車。` }), btn('crew-ok', '你看著辦，交車（工錢打折）', () => { api.crewReply(m.id, true); go('msg'); }, 'hot'), btn('crew-go', '我過去看，帶我去', () => api.walkTo('crew' + m.id)), btn('crew-no', '退回重修', () => { api.crewReply(m.id, false); go('msg'); }, 'line')];
   }
 
   // ---------- 桌面和自己的 App ----------
+  const starRow = s => s.recent.length ? s.recent.join('、') + ' 星' : '還沒有人打分數';
   function homeView() {
-    const n = api.next(), c = kit.sync(), badge = { msg: unread(), jobs: api.jobs().filter(j => j.hot).length, crew: (c.crew.applicants?.length || 0) + (c.team?.applicants?.length || 0) };
+    const n = api.next(), c = kit.sync(), badge = { goal: api.goals.badge(), msg: unread(), jobs: api.jobs().filter(j => j.hot).length, crew: (c.crew.applicants?.length || 0) + (c.team?.applicants?.length || 0) };
+    const s = api.stats();
     return [
-      el('button', { type: 'button', class: 'next', 'data-f': 'next', disabled: !n.can, onclick: () => { sfx.click(); api.follow(); } }, el('small', { text: n.step ? `現在要做的（第 ${n.step} 步，共 ${n.of} 步）` : '現在要做的' }), el('b', { text: n.t || '沒有急事，到處晃晃' }), n.dist && el('span', { text: `${n.dist}${n.can ? n.going ? '　停下來' : '　帶我過去' : ''}` })),
+      el('button', { type: 'button', class: 'next', 'data-f': 'next', disabled: !n.can, onclick: () => { sfx.click(); api.follow(); } }, el('small', { text: n.step ? `現在要做的（第 ${n.step} 步，共 ${n.of} 步）` : '現在要做的' }), el('b', { text: n.t || '沒有急事，到處晃晃' }), n.dist && el('span', { text: `${n.dist}${n.can ? n.going ? '停下來' : '帶我過去' : ''}` })),
+      el('button', { type: 'button', class: 'rep', 'data-f': 'rep', onclick: () => { sfx.click(); go('book'); } }, el('small', { text: `口碑 ${s.repute.avg}，最近 ${starRow(s)}` }), el('small', { text: s.repute.text }), s.debt > 0 && el('small', { class: 'bad', text: `欠款 ${money(s.debt)}` })),
       el('div', { class: 'grid' }, ...APPS.map(([k, t, i]) => el('button', { type: 'button', class: 'app app-' + k, 'data-f': 'app-' + k, onclick: () => { sfx.click(); go(k); } }, icon(i), el('span', { text: t }), badge[k] ? el('em', { text: String(badge[k]), 'aria-label': `${badge[k]} 則` }) : null))),
     ];
   }
@@ -72,7 +75,8 @@ export function makePhone(root, button, api) {
     const s = api.stats(), ctx = kit.sync();
     return [
       el('div', { class: 'big-money' }, el('small', { text: '手上現金' }), el('b', { class: 'num', text: money(ctx.money) })),
-      card('', '', row('今天收入', '+' + money(s.inc), 'good'), row('今天支出', '−' + money(s.out), s.out ? 'bad' : ''), s.wage > 0 && row('明早發薪水', money(s.wage)), row('評價', s.stars)),
+      card('', '', row('今天收入', '+' + money(s.inc), 'good'), row('今天支出', '−' + money(s.out), s.out ? 'bad' : ''), s.wage > 0 && row('明早發薪水', money(s.wage)), s.debt > 0 && row('欠款（收入先還一半）', money(s.debt), 'bad'), row('評價', s.stars), s.heat && el('p', { class: 'pc-note', text: s.heat })),
+      card('口碑', '', row('最近五位給的', starRow(s)), el('p', { text: s.repute.text })),
       aimCard(),
       ctx.log.length ? el('ol', { class: 'log' }, ...ctx.log.slice(-80).reverse().map(e => { const m = /^(.*?)\s*([+−])(\$[\d,]+)$/.exec(e.text); return el('li', {}, el('span', { text: `第 ${e.day} 天` }), el('b', { text: m ? m[1] : e.text }), m && el('em', { class: m[2] === '+' ? 'good' : 'bad', text: m[2] + m[3] })); })) : el('p', { class: 'pc-empty', text: '帳本還是白的，連咖啡漬都沒有。' }),
     ];
@@ -81,10 +85,10 @@ export function makePhone(root, button, api) {
     if (sub === 'help') { const d = el('div', { class: 'card help' }); d.innerHTML = api.help(); return [d]; } // 遊戲自己寫的文字，沒有玩家輸入
     const o = api.options(), sw = (f, t, v, fn) => el('button', { type: 'button', class: 'switch', role: 'switch', 'data-f': f, 'aria-checked': String(v), onclick: () => { fn(); sfx.click(); draw(true); } }, el('span', { text: t }), el('i'));
     return [
-      card('', '', sw('mute', '聲音', o.sound, o.toggleSound), ...[['fx', '音效'], ['env', '環境音']].flatMap(([k, t]) => [el('p', { class: 'vol', text: t }), seg(o.vols.map((n, i) => [i, n]), o.vol(k), i => { o.setVol(k, i); draw(true); }, 'vol-' + k)]), sw('buzz', '訊息來時手機震動', o.buzz, o.toggleBuzz)),
+      card('', '', sw('mute', '聲音', o.sound, o.toggleSound), ...[['fx', '音效'], ['env', '環境音']].flatMap(([k, t]) => [el('p', { class: 'vol', text: t }), seg(o.vols.map((n, i) => [i, n]), o.vol(k), i => { o.setVol(k, i); draw(true); }, 'vol-' + k)]), sw('buzz', '訊息來時手機震動', o.buzz, o.toggleBuzz), o.always != null && sw('always', '靜音時也要有聲音（看手機支不支援）', o.always, o.toggleAlways), o.touch && el('p', { class: 'hint', text: '聽不到聲音時，先看手機側邊的靜音鍵' })),
       card('走路視角', '', seg(o.walk.names.map((n, i) => [i, n]), o.walk.i, i => { o.walk.set(i); draw(true); }, 'wv')),
       card('開車視角', '', seg(o.car.names.map((n, i) => [i, n]), o.car.i, i => { o.car.set(i); draw(true); }, 'cv')),
-      card('', '', btn('help', '怎麼玩', () => go('set', 'help')), btn('again', '重看第一單教學', api.again, 'line'), btn('backup', '備份進度', api.backup, 'line')),
+      card('', '', btn('help', '怎麼玩', () => go('set', 'help')), btn('again', '重看第一單教學', api.again, 'line'), btn('backup', '備份進度', api.backup, 'line'), o.touch && el('p', { class: 'hint', text: '進度只存在這台裝置的瀏覽器。先備份，再加到主畫面、貼上存檔碼，進度比較不會不見。' })),
     ];
   }
   const VIEWS = {
@@ -92,6 +96,7 @@ export function makePhone(root, button, api) {
     parts: () => { const t = sub || 'parts', c = kit.sync(), n = Object.values(c.scrap || {}).reduce((s, n) => s + n, 0); return [seg([['parts', '零件'], ['mods', '改裝品'], ['scrap', '廢料箱', n]], t, k => go('parts', k), 'tab'), ...V[t]()]; },
     crew: () => { const t = sub || 'staff', c = kit.sync(); return [seg([['staff', '小弟'], ['apply', '應徵', c.crew.applicants?.length], ['team', '車隊', c.team?.applicants?.length]], t, k => go('crew', k), 'tab'), ...V[t]()]; },
     shop: () => V.tools(),
+    goal: () => api.goals.view(sub || 'cars', k => go('goal', k), seg, () => draw(true)),
   };
 
   // ---------- 外殼 ----------

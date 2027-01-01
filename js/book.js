@@ -120,7 +120,7 @@ const TIP_PRICE = { 1: [300, 400, 600], 2: [1100, 1500, 2200] };
 // 買到 level 要付多少；已經知道一部分就補差價
 export function tipPrice(target, level) {
   const i = Math.max(1, Math.min(3, target.value || 1)) - 1, known = target.known || 0;
-  return level <= known ? 0 : TIP_PRICE[level][i] - (known ? TIP_PRICE[known][i] : 0);
+  return level <= known ? 0 : tens((TIP_PRICE[level][i] - (known ? TIP_PRICE[known][i] : 0)) * (target.up || 1)); // up：風聲緊，漲價
 }
 
 const TIP = [

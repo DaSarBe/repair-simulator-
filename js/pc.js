@@ -1,11 +1,11 @@
 // 手機裡各個 App 的內容：零件、改裝品、預約、小弟、車隊、廠房、路燈哥。外殼在 phone.js；價錢邏輯是純函式，不碰 DOM
 import { KINDS, CARS, MODS, modOf, SHOP } from './data.js';
-import { AD_COST, levelOf, hintOf, scrapPrice, scrapValue } from './crew.js';
+import { AD_COST, levelOf, wageOf, hintOf, scrapPrice, scrapValue } from './crew.js';
 import { modPrice, lacking, lampLine, tipPrice, tipText, seeded } from './book.js';
 import { RACER_AD, MAX_RACERS, HOT_COST, RACECARS, TUNE, carStats, sellPrice, racerLevel, effective, canConvert, fameLevel } from './racers.js';
 
 export const TIERS = { used: { name: '二手', rate: .45 }, std: { name: '一般', rate: 1 }, mod: { name: '改裝級', rate: 2.2 } };
-const SELL = .55, TRIES = 3, ANGER = 3;
+const SELL = .55, TRIES = 3, ANGER = 3, DEAL = 3;
 const PCTS = [5, 12, 25];
 const CHANCE = { 5: .8, 12: .5, 25: .2 };          // 成功率
 const HEAT = { 5: 0, 12: 1, 25: 2 };               // 失敗時累積的火氣
@@ -65,7 +65,7 @@ export function haggle(m, kind, tier, side, pct, rnd = Math.random) {
   it.left--;
   const ok = rnd() < CHANCE[pct] + MOODS[m.mood].bonus;
   let text;
-  if (ok) { it[side] = pct; it.heat = 0; text = say(side + 'Ok', rnd); }
+  if (ok) { it[side] = pct; it[side + 'N'] = DEAL; it.heat = 0; text = say(side + 'Ok', rnd); }
   else {
     it.heat += HEAT[pct];
     if (it.heat >= ANGER) { it.angry = true; it.buy = 0; it.left = 0; text = say('angry', rnd); }
@@ -73,6 +73,12 @@ export function haggle(m, kind, tier, side, pct, rnd = Math.random) {
   }
   m.items[kind + '.' + tier] = it;
   return out(ok, text);
+}
+
+// 殺價成功只算 DEAL 個，用完恢復原價。同一天賣價一定低於買價（最高 .55×1.25，低於最低買價 .75），不能原地套利
+export function useDeal(m, kind, tier, side) {
+  const it = m.items[kind + '.' + tier]; if (!it || !it[side]) return;
+  it[side + 'N'] = (it[side + 'N'] ?? DEAL) - 1; if (it[side + 'N'] <= 0) it[side] = 0;
 }
 
 // ---------- 畫面 ----------
@@ -112,11 +118,12 @@ export function makeViews(getCtx, redraw) {
   function trade(kind, tier, way) {
     const p = price(ctx.market, kind, tier, way), name = TIERS[tier].name + KINDS[kind].name, buy = way === 'buy';
     if (buy ? ctx.money < p : ctx.inv[kind][tier] < 1) return;
-    ctx.inv[kind][tier] += buy ? 1 : -1;
     ctx.cash(buy ? -p : p);
+    let wait = false; if (buy) wait = ctx.order(kind, tier); else ctx.inv[kind][tier]--;
+    useDeal(ctx.market, kind, tier, way);
     ctx.log.push({ day: ctx.day, text: `${buy ? '買進' : '賣出'}${name} ${buy ? '−' : '+'}${money(p)}` });
     ctx.sfx.coin();
-    ctx.toast(`${buy ? '買了' : '賣掉'}${name}`);
+    ctx.toast(wait ? `叫了${name}，大約 ${ctx.slowMin} 分鐘到` : `${buy ? '買了' : '賣掉'}${name}`);
     changed();
   }
 
@@ -134,8 +141,8 @@ export function makeViews(getCtx, redraw) {
 
   function tierRow(kind, tier) {
     const m = ctx.market, key = kind + '.' + tier, it = itemOf(m, kind, tier), name = TIERS[tier].name + KINDS[kind].name;
-    const buy = price(m, kind, tier, 'buy'), sell = price(m, kind, tier, 'sell'), have = ctx.inv[kind][tier];
-    const tags = [it.angry ? '老闆火大，貴一成' : it.buy ? `買價省 ${it.buy}%` : '', it.sell ? `賣價加 ${it.sell}%` : ''].filter(Boolean).join('、');
+    const buy = price(m, kind, tier, 'buy'), sell = price(m, kind, tier, 'sell'), have = ctx.inv[kind][tier], way = ctx.onWay(kind, tier);
+    const tags = [way ? `路上 ${way.n} 個，還有 ${way.min} 分` : '', it.angry ? '老闆火大，貴一成' : it.buy ? `買價省 ${it.buy}%（剩 ${it.buyN ?? DEAL} 個）` : '', it.sell ? `賣價加 ${it.sell}%（剩 ${it.sellN ?? DEAL} 個）` : ''].filter(Boolean).join('、');
     const row = el('div', { class: 'pc-tier', 'data-item': key },
       el('div', { class: 'pc-tname' }, el('span', { text: `庫存 ${have}` }), tags && el('em', { text: tags })),
       el('div', { class: 'pc-btns' },
@@ -147,7 +154,7 @@ export function makeViews(getCtx, redraw) {
         ...[['buy', '砍買價'], ['sell', '抬賣價']].map(([s, t]) => btn(`side-${s}-${key}`, t, () => { ctx.sfx.click(); side = s; render(); }, { class: 'pc-plain', 'aria-pressed': String(side === s) }))),
       el('div', { class: 'pc-pcts' },
         ...PCTS.map(p => btn(`pct-${p}-${key}`, `${side === 'buy' ? '少' : '多'} ${p}%`, () => deal(kind, tier, p), { disabled: it.angry || it.left < 1 || it[side] >= p }))),
-      el('p', { text: it.angry ? '老闆今天不想再談這個。' : it.left < 1 ? '今天的殺價次數用完了。' : `今天這項還能談 ${it.left} 次。要越多越難成功，太貪會惹毛老闆。` })));
+      el('p', { text: it.angry ? '老闆今天不想再談這個。' : it.left < 1 ? '今天的殺價次數用完了。' : `今天這項還能談 ${it.left} 次，談成只算 ${DEAL} 個。要越多越難成功，太貪會惹毛老闆。` })));
     return row;
   }
 
@@ -300,7 +307,7 @@ export function makeViews(getCtx, redraw) {
 
   // ---------- 小弟 ----------
   const shopLv = () => SHOP[(ctx.shop?.lv || 1) - 1] || SHOP[0];
-  const moodName = m => m >= 1.1 ? '很嗨' : m >= .85 ? '不錯' : m >= .65 ? '普通' : '臭臉，動作變慢';
+  const moodName = m => m >= 1.1 ? '很嗨' : m >= .85 ? '不錯' : m >= .65 ? '普通' : m >= .4 ? '臭臉，動作變慢' : '快翻桌了：很慢又常出包';
   const maxCrew = () => ctx.crew.max ?? shopLv().crew;
   const bayCount = () => shopLv().lv > 1 ? shopLv().bays : ctx.up.bay2 ? 2 : 1;
   const act = (fn, sound = 'click', note) => { ctx.sfx[sound](); fn(); if (note) ctx.toast(note); changed(); };
@@ -320,7 +327,7 @@ export function makeViews(getCtx, redraw) {
       el('p', { class: 'pc-note', text: lv.next ? `經驗 ${Math.floor(m.exp || 0)} / ${lv.next}` : '經驗全滿' }),
       ...about(m),
       el('div', { class: 'pc-facts' },
-        el('span', { text: '日薪' }), el('b', { text: money(m.wage) }),
+        el('span', { text: '日薪' }), el('b', { text: money(wageOf(m)) }),
         el('span', { text: '心情' }), el('b', { class: mood < .65 ? 'pc-bad' : '', text: moodName(mood) }),
         el('span', { text: '現在' }), el('b', { text: m.doing || '發呆中' })),
       el('div', { class: 'pc-bays', role: 'group', 'aria-label': m.name + '負責的車位' },
@@ -349,7 +356,7 @@ export function makeViews(getCtx, redraw) {
     if (!c?.list) return [el('p', { class: 'pc-empty', text: '徵人啟事還沒印好，目前全廠就你一個。' })];
     const max = maxCrew(), full = c.list.length >= max, apps = c.applicants || [];
     if (part === 'staff') return [
-      el('div', { class: 'pc-card pc-sum' }, el('span', { text: `員工 ${c.list.length} / ${max} 人` }), el('span', { text: `每天早上發薪 ${money(c.list.reduce((s, m) => s + m.wage, 0))}` })),
+      el('div', { class: 'pc-card pc-sum' }, el('span', { text: `員工 ${c.list.length} / ${max} 人` }), el('span', { text: `每天早上發薪 ${money(c.list.reduce((s, m) => s + wageOf(m), 0))}` })),
       c.list.length
         ? el('div', { class: 'pc-grid' }, ...c.list.map(staffCard))
         : el('p', { class: 'pc-empty', text: '還沒請人。扳手、掃把、櫃台，全都是你。' }),

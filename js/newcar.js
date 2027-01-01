@@ -61,7 +61,7 @@ export function loadCars({ touch = false } = {}) {
 export let rest = null; // 背景載入的進度（測試用）
 const LATE = { hatch: () => import('../cars/hatch.js'), truck: () => import('../cars/truck.js'), suv: () => import('../cars/suv.js'), lux: () => import('../cars/lux.js') };
 async function late(id) {
-  try { Object.assign(SH[id], cut(await read((await LATE[id]()).default))); measure(SH[id], SPEC[id]); } catch (e) { return console.warn('車身載不到，先用簡單版：' + id, e); }
+  try { const sh = cut(await read((await LATE[id]()).default)); await slice(measure(sh, SPEC[id])); Object.assign(SH[id], sh); } catch (e) { return console.warn('車身載不到，先用簡單版：' + id, e); }
   for (const c of live) if (fits(c.spec) === id && !c.shell) { body(c, id); if (c.owner) personalize(c, c.owner); if (c.isFar) setFar(c, true); }
 }
 const fits = spec => SPEC[spec.id] && SPEC[spec.id].L === spec.L ? spec.id : null;
@@ -155,18 +155,21 @@ function insides() {
   return { badge: new THREE.MeshStandardMaterial({ map: badge, transparent: true, metalness: .7, roughness: .3 }), dial: glow(dial), radio: glow(radio), back: new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: .7 }) };
 }
 // 字牌：貼在車尾鈑金上，跟著曲面走。發財車是後擋板的白漆大字
-function badgeOf([a, b, x0, x1, y0, y1], stick) {
+function* badgeOf([a, b, x0, x1, y0, y1], stick) {
   const zh = !b, W = zh ? 1024 : 640, t = share(tex(W, Math.round(W * (y1 - y0) / (x1 - x0)), (g, w, h) => {
     g.textBaseline = 'middle'; if (zh) { g.fillStyle = '#f4f1e6'; g.textAlign = 'center'; g.font = `900 ${h * .8 | 0}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; g.fillText(a, w / 2, h * .54, w - 20); return; }
     g.fillStyle = '#e6ebee'; g.strokeStyle = 'rgba(12,14,16,.85)'; g.lineWidth = h * .09; g.lineJoin = 'round'; const put = (...a) => { g.strokeText(...a); g.fillText(...a); }; g.font = `italic 800 ${h * .86 | 0}px Arial,"Noto Sans TC",sans-serif`; put(a, 8, h * .54); const q = g.measureText(a).width + h * .4; g.font = `italic 800 ${h * .66 | 0}px Arial,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; put(b, q, h * .6, w - q - 8);
   }));
-  const geo = stick(x0, x1, y0, y1, new THREE.Vector3(0, 0, -1), 10, 3); return geo && { geo, mat: new THREE.MeshStandardMaterial({ map: t, transparent: true, metalness: 0, roughness: zh ? .7 : .35, side: THREE.DoubleSide }) };
+  const geo = yield* stick(x0, x1, y0, y1, new THREE.Vector3(0, 0, -1), 10, 3); return geo && { geo, mat: new THREE.MeshStandardMaterial({ map: t, transparent: true, metalness: 0, roughness: zh ? .7 : .35, side: THREE.DoubleSide }) };
 }
 // 車牌要貼多遠、撞傷貼哪裡：對著這台車的車頭車尾打射線量出來
-function measure(sh, sp) {
-  const { stick, out } = sticker(sh); sh.plate = [out(sp.pf, -1), out(sp.pr, 1)]; sh.badge = badgeOf(sp.badge, stick);
-  const n = new THREE.Vector3(0, 0, 1), y = sp.pf; sh.hurt = [stick(-.72, -.40, y - .05, y + .13, n, 8, 5), stick(.30, .70, y - .06, y + .14, n, 8, 5)];
+function* measure(sh, sp) {
+  const { stick, out } = sticker(sh); sh.plate = [yield* out(sp.pf, -1), yield* out(sp.pr, 1)]; sh.badge = yield* badgeOf(sp.badge, stick);
+  const n = new THREE.Vector3(0, 0, 1), y = sp.pf; sh.hurt = [yield* stick(-.72, -.40, y - .05, y + .13, n, 8, 5), yield* stick(.30, .70, y - .06, y + .14, n, 8, 5)];
 }
+// 打射線很花時間（一台車幾百毫秒）：背景載車時切成小段做，走路才不會一頓一頓
+const drain = gen => { let r; while (!(r = gen.next()).done); return r.value; };
+async function slice(gen) { let r, t = performance.now(); while (!(r = gen.next()).done) if (performance.now() - t > 5) { await new Promise(f => setTimeout(f, 16)); t = performance.now(); } return r.value; }
 function signs(car, always, S, sh, sp) {
   inside ??= insides();
   const pm = new THREE.MeshStandardMaterial({ roughness: .45, metalness: .1, map: tex(512, 192, (g, w, h) => { g.fillStyle = '#f7f7f3'; g.fillRect(0, 0, w, h); g.strokeStyle = '#23262a'; g.lineWidth = 8; g.beginPath(); g.roundRect(9, 9, w - 18, h - 18, 18); g.stroke(); g.fillStyle = '#17191c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 118px "Arial Narrow","Liberation Sans Narrow",Arial,sans-serif'; g.fillText(car.spec.plate, w / 2, h / 2 + 8, w - 60); for (const x of [120, w - 120]) { g.beginPath(); g.arc(x, 26, 8, 0, 7); g.fillStyle = '#8d9398'; g.fill(); } }) });
@@ -180,12 +183,12 @@ function signs(car, always, S, sh, sp) {
 // 貼著車身曲面的貼紙：從後面打格子射線，落在哪就貼在哪
 function sticker(shell) {
   const ms = ['paint', 'matte', 'gloss', 'glass', 'red', 'amber', 'lens'].filter(k => shell.body[k]).map(k => new THREE.Mesh(shell.body[k], new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))), ray = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3();
-  const stick = (x0, x1, y0, y1, dir, nx, ny) => {
+  const stick = function* (x0, x1, y0, y1, dir, nx, ny) {
     const g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position; d.copy(dir).normalize(); let ok = 0;
-    for (let i = 0; i < p.count; i++) { const x = x0 + (p.getX(i) + .5) * (x1 - x0), y = y0 + (p.getY(i) + .5) * (y1 - y0); o.set(x, y, -d.z * 2.1).addScaledVector(d, -.8); ray.set(o, d); const h = ray.intersectObjects(ms)[0]; if (h) { ok++; h.point.addScaledVector(d, -.004); p.setXYZ(i, h.point.x, h.point.y, h.point.z); } else p.setXYZ(i, x, y, -d.z * 2.1); }
+    for (let i = 0; i < p.count; i++) { const x = x0 + (p.getX(i) + .5) * (x1 - x0), y = y0 + (p.getY(i) + .5) * (y1 - y0); o.set(x, y, -d.z * 2.1).addScaledVector(d, -.8); ray.set(o, d); const h = ray.intersectObjects(ms)[0]; if (h) { ok++; h.point.addScaledVector(d, -.004); p.setXYZ(i, h.point.x, h.point.y, h.point.z); } else p.setXYZ(i, x, y, -d.z * 2.1); yield; }
     g.computeVertexNormals(); return ok === p.count ? share(g) : null;
   };
-  const out = (y, side) => { let z = null; for (const x of [-.18, 0, .18]) for (const q of [-.07, 0, .07]) { ray.set(o.set(x, y + q, side * 3), d.set(0, 0, -side)); const h = ray.intersectObjects(ms)[0]; if (h && (z === null || h.point.z * side > z * side)) z = h.point.z; } return z; };
+  const out = function* (y, side) { let z = null; for (const x of [-.18, 0, .18]) for (const q of [-.07, 0, .07]) { ray.set(o.set(x, y + q, side * 3), d.set(0, 0, -side)); const h = ray.intersectObjects(ms)[0]; if (h && (z === null || h.point.z * side > z * side)) z = h.point.z; yield; } return z; };
   return { stick, out };
 }
 
@@ -195,7 +198,7 @@ function makeExtras() {
   const back = new THREE.Vector3(0, 0, -1), nose = new THREE.Vector3(0, 0, 1);
   const sign = share(tex(384, 200, (g, w, h) => { g.fillStyle = '#ffd83a'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 26); g.fill(); g.strokeStyle = '#17191c'; g.lineWidth = 9; g.beginPath(); g.roundRect(15, 15, w - 30, h - 30, 18); g.stroke(); g.fillStyle = '#17191c'; g.textAlign = 'center'; g.font = '900 78px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('新手駕駛', w / 2, 100, w - 56); g.fillStyle = '#c4261d'; g.font = '800 38px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('第十三年，請多包涵', w / 2, 156, w - 56); }));
   const scar = share(tex(512, 256, (g, w, h) => { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; g.lineCap = 'round'; for (let i = 0; i < 46; i++) { const x = 40 + r() * 330, y = 50 + r() * 150, l = 40 + r() * 120; g.strokeStyle = ['rgba(40,42,45,.75)', 'rgba(120,122,124,.7)', 'rgba(70,72,75,.6)', 'rgba(240,195,40,.55)'][i % 4]; g.lineWidth = 1 + r() * 4.5; g.beginPath(); g.moveTo(x, y); g.lineTo(Math.min(w - 12, x + l), y + (r() - .4) * 22); g.stroke(); } }));
-  const E = { sign: stick(-.62, -.34, 1.03, 1.175, back, 6, 4) || stick(-.62, -.34, .74, .885, back, 6, 4), scar: stick(.42, .76, .40, .54, back, 8, 4), signM: new THREE.MeshStandardMaterial({ map: sign, roughness: .6, transparent: true, side: THREE.DoubleSide }), scarM: new THREE.MeshStandardMaterial({ map: scar, roughness: .9, transparent: true, side: THREE.DoubleSide, depthWrite: false }), hurt: [stick(-.76, -.40, .36, .56, nose, 8, 5), stick(.30, .76, .34, .58, nose, 8, 5)] };
+  const E = { sign: drain(stick(-.62, -.34, 1.03, 1.175, back, 6, 4)) || drain(stick(-.62, -.34, .74, .885, back, 6, 4)), scar: drain(stick(.42, .76, .40, .54, back, 8, 4)), signM: new THREE.MeshStandardMaterial({ map: sign, roughness: .6, transparent: true, side: THREE.DoubleSide }), scarM: new THREE.MeshStandardMaterial({ map: scar, roughness: .9, transparent: true, side: THREE.DoubleSide, depthWrite: false }), hurt: [drain(stick(-.76, -.40, .36, .56, nose, 8, 5)), drain(stick(.30, .76, .34, .58, nose, 8, 5))] };
   // 儀表台：蛋餅盒（開著、還剩三塊）和搖頭的雞公仔
   const G = [], add = (g, hex, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); g.translate(x, y, z); G.push(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: hex, roughness: .8 }))); };
   const box = (w, h, dd) => new THREE.BoxGeometry(w, h, dd);

@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="css/pit.css">
 <link rel="stylesheet" href="css/race.css">
 <link rel="stylesheet" href="css/desk.css">
+<link rel="stylesheet" href="css/goals.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body class="title">
@@ -44,6 +45,8 @@
   <button id="start" class="go" disabled>載入中</button>
   <button id="fresh" class="ghost" hidden>重新開始</button>
   <button id="backupb" class="ghost" hidden>備份進度</button>
+  <button id="rescue" class="ghost" hidden>救回上次進度</button>
+  <p id="bhint" hidden></p>
   <ul id="keys"><li><b>WASD</b>走路</li><li><b>滑鼠</b>看四周</li><li><b>E</b>互動</li><li><b>Tab</b>手機</li></ul>
 </section>
 
@@ -74,6 +77,32 @@
 <div id="notes" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 <div id="fade"><span></span></div>
-<script type="module" src="js/game.js"></script>
+<script>
+// 載入失敗要看得到原因。這段不靠任何模組，three.js 抓不到、3D 開不起來都照樣會跑
+(function () {
+  var box, slow, done = false, q = function (s) { return document.querySelector(s); };
+  function ready() { var b = q('#start'); return b && !b.disabled; }
+  function hide() { if (box) { box.remove(); box = null; } }
+  function has3d() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } }
+  function show(why, isSlow) {
+    if (ready() || (box && !slow)) return;
+    hide(); slow = !!isSlow;
+    box = document.createElement('div'); box.id = 'loadfail'; box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:rgba(11,18,27,.94);color:#fff;font:700 18px/1.6 sans-serif';
+    var p = document.createElement('p'); p.style.cssText = 'margin:0;max-width:20em'; p.textContent = why;
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = '重新整理'; b.style.cssText = 'min-width:160px;min-height:52px;border:0;border-radius:8px;background:#ffd83a;color:#2a1c00;font:800 20px sans-serif'; b.onclick = function () { location.reload(); };
+    box.appendChild(p); box.appendChild(b); document.body.appendChild(box);
+  }
+  window.bootFail = function (kind, err) {
+    if (!has3d() || /webgl/i.test(String(err && err.message || err))) show('這台裝置或瀏覽器開不了 3D 畫面（WebGL）。請更新瀏覽器、關掉省電模式或其他分頁，再試一次。');
+    else if (kind === 'net') show('遊戲的零件下載不下來，可能是網路不穩，或擋住了 cdn.jsdelivr.net。換個網路再試一次。');
+    else show('開店途中出錯了，重新整理通常就好了。' + (err && err.message ? '（' + String(err.message).slice(0, 80) + '）' : ''));
+  };
+  addEventListener('error', function (e) { if (!done && e.error) window.bootFail('run', e.error); });
+  var late = setTimeout(function () { if (!ready()) show(has3d() ? '載入超過 30 秒了，網路可能很慢。再等一下，或重新整理試試。' : '這台裝置或瀏覽器開不了 3D 畫面（WebGL）。', has3d()); }, 30000);
+  var watch = setInterval(function () { if (ready()) { done = true; hide(); clearTimeout(late); clearInterval(watch); } }, 500);
+})();
+</script>
+<script type="module" src="js/game.js" onerror="bootFail('net')"></script>
 </body>
 </html>

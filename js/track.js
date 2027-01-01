@@ -555,7 +555,9 @@ export function makeTrack({ scene, touch = false } = {}) {
   // ================= 點位 =================
   const spot = (u, z, yaw) => ({ ...P(u, z), yaw: yaw + Y(z) });
   const bz = BAY[OUR], boxAt = { ...P(-17.1, bz), yaw: Y(bz) };
-  const pit = { box: boxAt, path: PIT.map(p => ({ x: p.x, z: p.z })), inS: project(PIT[0].x, PIT[0].z).s, outS: project(PIT[PIT.length - 1].x, PIT[PIT.length - 1].z).s, limit: 12 };
+  // 每個車庫前面一格，往車庫那邊靠，維修道才過得去
+  const stalls = BAY.map(z => ({ ...P(-20.4, z), yaw: Y(z) }));
+  const pit = { box: stalls[OUR], stalls, ours: OUR, path: PIT.map(p => ({ x: p.x, z: p.z })), inS: project(PIT[0].x, PIT[0].z).s, outS: project(PIT[PIT.length - 1].x, PIT[PIT.length - 1].z).s, limit: 12 };
   // crew：四輪（左前、右前、左後、右後）、車頭、車尾。yaw 同車子慣例，面向車
   const crew = [[-1.6, -1.35, -Math.PI / 2], [1.6, -1.35, Math.PI / 2], [-1.6, 1.35, -Math.PI / 2], [1.6, 1.35, Math.PI / 2], [0, -3, Math.PI], [0, 3, 0]].map(([u, dz, a]) => spot(-17.1 + u, bz + dz, a));
   const spots = {

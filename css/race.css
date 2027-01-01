@@ -31,11 +31,13 @@
 .race-btns button[data-k=box]{border-bottom-color:var(--red)}.race-btns button[data-k=box].on{background:var(--red);border-bottom-color:var(--yel)}
 .race.solo .race-btns [data-k=box]{display:none}
 /* 手機自己開：按鈕疊在搖桿上方 */
-.touch .race:not(.station) .race-btns{left:var(--lft);transform:none;bottom:calc(var(--bot) + 146px);flex-direction:column;align-items:stretch}
-.touch .race:not(.station) .race-btns button{border-radius:22px;border:1px solid var(--line-2);background:var(--panel)}
+.touch .race:not(.station) .race-btns{left:auto;right:var(--rgt);transform:none;bottom:auto;top:calc(var(--top) + 206px);width:100px;flex-direction:column;align-items:stretch;gap:14px}
+.touch .race:not(.station) .race-btns button{position:relative;overflow:hidden;min-height:48px;padding:4px 6px;border-radius:24px;border:1px solid var(--line-2);background:var(--panel);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.race-btns button.hold::after{content:'';position:absolute;left:0;bottom:0;height:6px;width:0;background:var(--yel)}
+.race-btns button.hold.holding::after{width:100%;transition:width .6s linear}
 .touch .race:not(.station) .race-btns button.on{background:var(--red)}
 @media(orientation:portrait){
-  .race:not(.station) .race-say{top:calc(var(--sat) + 320px);bottom:auto;left:var(--lft);transform:none;max-width:calc(100% - var(--lft) - var(--rgt) - 70px)}
+  .race:not(.station) .race-say{top:calc(var(--sat) + 320px);bottom:auto;left:var(--lft);transform:none;max-width:calc(100% - var(--lft) - var(--rgt) - 114px)}
   .race-banner{top:calc(var(--sat) + 344px);max-width:calc(100% - 110px);font-size:24px}
   .race-banner.up~.race-say{visibility:hidden}
   .race-lights{top:calc(var(--sat) + 340px);gap:8px}.race-lights i{width:30px;height:30px}
@@ -47,7 +49,7 @@
   .race-side{width:96px}
   .race-lights{top:52%}
   .race-say{bottom:calc(var(--bot) + 60px);max-width:min(360px,44%)}
-  .touch .race:not(.station) .race-btns{left:calc(var(--sal) + 154px);bottom:var(--bot)}
+  .touch .race:not(.station) .race-btns{top:calc(var(--top) + 146px);width:96px;gap:10px}
 }
 .race:has(.race-lights.up) .race-say{visibility:hidden}
 

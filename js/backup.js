@@ -31,7 +31,7 @@ export async function unpack(code) {
   let u = un64(m[2]), d;
   if (m[1] === '1') { if (!window.DecompressionStream) throw new Error('這個瀏覽器太舊，讀不了這份存檔碼'); try { u = await pipe(u, new DecompressionStream('gzip')); } catch (e) { if (e.message === ERR.old) throw e; fail('cut'); } }
   try { d = clean(JSON.parse(new TextDecoder().decode(u))); } catch { fail('old'); }
-  const list = ['log', 'comeback', 'bookings', 'bag', 'victims', 'due', 'crew', 'applicants', 'swaps', 'racers', 'rapps', 'jobs'], num = ['money', 'day', 'time', 'served', 'starSum', 'n'];
+  const list = ['log', 'stars', 'comeback', 'bookings', 'bag', 'victims', 'due', 'crew', 'applicants', 'swaps', 'racers', 'rapps', 'jobs'], num = ['money', 'day', 'time', 'served', 'starSum', 'n'];
   if (!d || d.v !== 2 || !d.inv || typeof d.inv !== 'object' || !d.market || typeof d.market !== 'object' || num.some(k => !Number.isFinite(d[k])) || list.some(k => d[k] !== undefined && !Array.isArray(d[k]))) fail('old');
   return d;
 }

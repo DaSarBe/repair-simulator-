@@ -10,12 +10,13 @@ canvas#view{position:fixed;inset:0;width:100%;height:100%;outline:0;touch-action
 #title h1{grid-column:1;font-size:clamp(42px,8vw,84px);border-left:6px solid var(--red);padding-left:14px}
 #title p{grid-column:1;font-size:var(--fs-l)}
 #title .go{grid-column:2;grid-row:1/3;background:var(--yel);color:#7a120c;font:400 clamp(26px,4vw,38px)/1.2 var(--sign);padding:16px 30px}
-#title #fresh,#title #backupb{grid-column:2;justify-self:stretch}
+#title #fresh,#title #backupb,#title #rescue{grid-column:2;justify-self:stretch}
+#title #bhint{grid-column:1/-1;margin:0;font-size:var(--fs-s);color:var(--yel)}
 #keys{grid-column:1/-1;list-style:none;display:flex;flex-wrap:wrap;gap:4px 22px;margin:6px 0 0;padding:0;font-size:var(--fs-s);color:var(--dim)}
 #keys b{margin-right:6px;color:var(--yel)}
 .touch #keys{display:none}
 button.ghost{background:transparent;border:1px solid var(--line-2);color:var(--text)}
-@media(max-width:620px){#title{grid-template-columns:minmax(0,1fr)}#title :is(.go,#fresh,#backupb){grid-column:1;grid-row:auto}#title .go{margin-top:8px}}
+@media(max-width:620px){#title{grid-template-columns:minmax(0,1fr)}#title :is(.go,#fresh,#backupb,#rescue){grid-column:1;grid-row:auto}#title .go{margin-top:8px}}
 @media(max-height:500px){#title{padding-top:12px;padding-bottom:calc(var(--sab) + 10px);gap:6px 24px}#title h1{font-size:40px}#title p{font-size:var(--fs-m)}#title .go{font-size:28px;padding:8px 24px}}
 
 /* ---------- 左上：任務、哪台車、潛行；右上：錢 ---------- */
@@ -32,7 +33,7 @@ button.ghost{background:transparent;border:1px solid var(--line-2);color:var(--t
 #jobtag h3{font-size:var(--fs-m)}#jobtag p{font-size:var(--fs-s);color:var(--dim)}#jobtag b{color:var(--yel)}
 #cash{grid-column:2;grid-row:1/4;justify-self:end;text-align:right;padding:3px 10px 5px 16px;border-right:3px solid var(--red);background:linear-gradient(270deg,var(--panel) 70%,rgba(11,18,27,.35));transition:opacity .4s}
 #money{display:block;font:400 26px/1.05 var(--sign);font-variant-numeric:tabular-nums}
-#clock{display:block;font-size:var(--fs-s);color:var(--dim);white-space:nowrap}
+#clock{display:block;font-size:var(--fs-s);color:var(--dim);white-space:pre}
 #goal.faded,#cash.faded{opacity:.4}
 /* 開車、在外面走路：右上讓給小地圖，錢移到任務下面 */
 :is(.drive,.walk.out) #cash{grid-column:1;grid-row:2;justify-self:start;display:flex;align-items:baseline;gap:10px;text-align:left;border-right:0;border-left:3px solid var(--red);padding:2px 14px 3px 10px;background:linear-gradient(90deg,var(--panel) 75%,rgba(11,18,27,.35))}
@@ -45,7 +46,8 @@ button.ghost{background:transparent;border:1px solid var(--line-2);color:var(--t
 .walk #sneak.up,.focus #sneak.up,.drive #sneak.up{display:block}
 #sneak:has(#dt.mid,#dt.hi){border-left-color:var(--red)}
 #sneak p{display:flex;align-items:center;gap:8px}#sneak span{flex:0 0 3.4em}
-#sneak i{flex:1;height:7px;background:var(--line)}
+#sneak i{flex:1;height:7px;background:var(--line);position:relative}
+#sneak i.thr::after{content:'';position:absolute;left:var(--thr);top:-3px;bottom:-3px;width:2px;background:var(--white)}
 #sneak b{display:block;height:100%;width:0;background:var(--ok)}#sneak b.mid{background:var(--yel)}#sneak b.hi{background:var(--red)}
 #bagtext{color:var(--dim);font-weight:500}#bagtext:empty{display:none}
 body.hiding::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 34% at 50% 50%,transparent 60%,rgba(6,10,16,.93) 100%)}
@@ -262,4 +264,19 @@ body:is([data-duel],[data-pit]) :is(#hud,#mark,#nav,#dash,#acts,#phoneb,#focus,#
 #backup .hot{background:var(--red);border-color:var(--red)}
 #backup>button,#backup section>button{margin-top:4px}
 #bmsg{min-height:1.5em;font-weight:800}#bmsg.bad{color:var(--bad)}
-body:has(#notes .note) #toast{top:calc(var(--top) + 178px)!important}
+body:has(#notes .note) #toast{top:calc(var(--top) + 178px)}
+
+/* ---------- 加冷卻水 ---------- */
+#pour{position:fixed;right:calc(var(--rgt) + 128px);bottom:var(--bot);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:2;pointer-events:none}
+#pour .jug{position:relative;width:46px;height:96px;overflow:hidden;background:var(--panel-2);border:2px solid var(--white);border-radius:6px 6px 14px 14px}
+#pour .jug i,#pour .jug b{position:absolute;left:0;right:0;bottom:0}
+#pour .jug b{height:0;background:#3fd0a8;opacity:.75}
+#pour .jug .ok{border-top:2px solid var(--white);background:var(--ok);z-index:1;opacity:.6}
+#pour .jug .over{bottom:auto;top:0;background:var(--red);opacity:.6;z-index:1}
+#pour span{padding:0 8px;background:var(--panel-2);border-radius:4px;font-size:var(--fs-s)}
+@media(orientation:landscape) and (max-height:500px){#pour{right:calc(var(--rgt) + 272px)}}
+.pouring.focus #turn{display:grid}
+.pouring #sel{display:none!important}
+#splat{position:fixed;inset:0;pointer-events:none;z-index:1}
+#splat i{position:absolute;width:34vmin;height:30vmin;border-radius:46% 54% 60% 40%;background:rgba(63,208,168,.78)}
+#splat i:nth-child(1){left:8%;top:14%}#splat i:nth-child(2){left:46%;top:30%;width:46vmin;height:40vmin}#splat i:nth-child(3){right:4%;top:8%;width:22vmin;height:26vmin}#splat i:nth-child(4){left:20%;bottom:16%;width:18vmin;height:16vmin}#splat i:nth-child(5){right:18%;bottom:24%;width:26vmin;height:20vmin}

@@ -56,6 +56,8 @@ export const PEOPLE = [
 export const PLACES = {
   farm: '旺來農場', temple: '福氣宮廟口', mansion: '陳董豪宅', breakfast: '早安吃飽早餐店', betel: '菁仔讚檳榔攤', fish: '石斑哥魚塭',
 };
+// 客人付零件錢的倍率（照一般新品價）。愛省錢的客人不吃改裝級那一套
+export const PART_PAY = { used: .6, std: 1, mod: 2.2 }, THRIFTY = ['阿土伯', '金花姨', '夜市大哥'];
 export const GOOD = ['車修好了，只是冷氣吹出來有滷肉飯味。', '比新車還順，我都捨不得按喇叭了。', '師傅手藝很好，臉也不錯看。', '終於不用再跟車子吵架了。', '我要介紹我全家的車給你修。'];
 export const LATE = ['等到我都認識你家的貓了。', '我茶喝到第八泡，已經是開水了。'];
 export const SLOW = ['你是推車過來的嗎？我都吃完兩餐了。', '這麼久，我差點去報失蹤車。'];
@@ -70,9 +72,9 @@ export const UPGRADES = [
   { id: 'changer', lv: 1, name: '輪胎拆裝機', cost: 5500, text: '拆輪子的螺絲快一倍，換下來的舊胎也賣得比較好。' },
   { id: 'comp', lv: 1, name: '空壓機', cost: 4000, text: '全廠工具更有力，吵到隔壁也更有力。' },
   { id: 'align', lv: 2, name: '四輪定位機', cost: 16000, text: '修過輪子或煞車的車，工錢多兩成。' },
-  { id: 'booth', lv: 2, name: '烤漆房', cost: 20000, text: '噴漆快三倍，改裝客小費加倍。' },
-  { id: 'crane', lv: 2, name: '引擎吊架', cost: 14000, text: '引擎室的螺絲拆起來快一倍。' },
-  { id: 'scan', lv: 2, name: '電腦診斷機', cost: 18000, text: '接車就直接顯示哪裡壞，不用猜。' },
+  { id: 'booth', lv: 2, name: '烤漆房', cost: 20000, text: '噴漆快三倍。改裝客的工錢多一成，小費加倍。' },
+  { id: 'crane', lv: 2, name: '引擎吊架', cost: 14000, text: '引擎室的螺絲拆起來快一倍，引擎室的工錢多快兩成。' },
+  { id: 'scan', lv: 2, name: '電腦診斷機', cost: 18000, text: '接車就直接顯示哪裡壞，有檢測報告，每項工錢多一成。' },
 ];
 // 廠房等級：買齊該級必備機械，再付擴建費，睡一晚完工
 export const SHOP = [

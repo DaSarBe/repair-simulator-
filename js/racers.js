@@ -162,15 +162,16 @@ const dow = day => (4 + day - 1) % 7; // 第 1 天是星期四
 export const weekday = day => '星期' + WEEK[dow(day)];
 const SAT = ['大碰灣熱血盃', '阿萬一級方程式預賽', '蚵仔煎耐力賽', '鈴咯八小時（只跑三圈）', '全台我最彪錦標賽'];
 const SUN = ['大碰灣大獎賽', '樂忙二十四分鐘耐力賽', '摸那個大獎賽', '南霸天冠軍盃', '頂級方嘈市決賽'];
-const PURSE = { 6: [11000, 7500, 5000, 3200, 2000, 1200], 0: [16000, 11000, 7000, 4500, 3000, 1800] };
-export function raceDay(day, wins = 0) {
+// 對照報名費（週六 1500、週日 2500）：前三名有賺、第四名打平、第五六名虧一部分
+const PURSE = { 6: [11000, 6500, 3500, 1500, 800, 300], 0: [16000, 9500, 5500, 2500, 1300, 500] };
+export function raceDay(day, wins = 0, level = 1) { // level：以後更高級聯賽用的倍率，獎金和報名費一起放大
   const d = dow(day);
   if (d !== 6 && d !== 0) return { race: false };
   const sun = d === 0, strength = r2(cl(.28 + Math.min(.35, (day - 1) * .007) + Math.min(.25, wins * .025) + (sun ? .05 : 0), 0, .9));
   const scale = 1 + Math.max(0, strength - .3) * .9, list = sun ? SUN : SAT;
   return {
     race: true, name: list[Math.floor((day - 1) / 7) % list.length], strength,
-    purse: PURSE[d].map(v => r100(v * scale)), fee: r100((sun ? 2500 : 1500) * scale),
+    purse: PURSE[d].map(v => r100(v * scale * level)), fee: r100((sun ? 2500 : 1500) * scale * level),
   };
 }
 export function nextRace(day, wins = 0) {

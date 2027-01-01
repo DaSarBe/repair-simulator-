@@ -5,7 +5,7 @@ import { clamp, lerp, seeded, TAU } from './util.js';
 const C = h => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
-export function makeNight({ scene, renderer, sun, hemi, W, garageLights = [], touch }) {
+export function makeNight({ scene, renderer, sun, hemi, W, garageLights = [], touch, cam }) {
   // ---- 關鍵影格：白天直接取目前場景的值，所以 9~16 時和原本一樣 ----
   const sk = W.sky.material.uniforms;
   const day = {
@@ -80,6 +80,19 @@ export function makeNight({ scene, renderer, sun, hemi, W, garageLights = [], to
   const spot = new THREE.SpotLight(0xfff0cf, 0, 45, .62, .65, 1.1); scene.add(spot, spot.target);
   const garI = garageLights.map(l => l.intensity);
 
+  // 白天和在賽道時把夜燈整個關掉（燈數少，手機省很多）。燈數一變著色器要重編：
+  // 轉場黑畫面時直接切；平常先一格編幾個、全部編好才切，免得頓一下
+  const nightLights = [...lights, spot], show = v => { for (const l of nightLights) l.visible = v; };
+  let shown = true, job = null;
+  function gate(want) {
+    if (want === shown) { job = null; return; }
+    if (!cam || document.body.classList.contains('fading') || document.body.classList.contains('title')) { job = null; show(shown = want); return; }
+    if (job?.want !== want) job = { want, list: scene.children.filter(c => !c.isLight), i: 0 };
+    show(want); const t0 = performance.now();
+    do { try { renderer.compile(job.list[job.i++], cam, scene); } catch {} } while (job.i < job.list.length && performance.now() - t0 < 6);
+    if (job.i >= job.list.length) { job = null; shown = want; } else show(shown);
+  }
+
   const sunDir = day.dir.clone().normalize(); // 單位向量：太陽（夜裡是月亮）的方向
   let dark = 0, car = null, front = 0;
 
@@ -107,7 +120,7 @@ export function makeNight({ scene, renderer, sun, hemi, W, garageLights = [], to
     spot.target.updateMatrixWorld();
   }
 
-  function set(hour, camPos) {
+  function set(hour, camPos, away = false) {
     const h = ((hour % 24) + 24) % 24;
     let i = 0; while (i < keys.length - 2 && h >= keys[i + 1][0]) i++;
     const a = keys[i][1], b = keys[i + 1][1], t = smooth(h, keys[i][0], keys[i + 1][0]);
@@ -129,6 +142,7 @@ export function makeNight({ scene, renderer, sun, hemi, W, garageLights = [], to
       stars.position.set(camPos.x, 0, camPos.z); moon.position.set(camPos.x + moonAt.x, moonAt.y, camPos.z + moonAt.z);
       moveLights(camPos, on);
     }
+    gate(!away && (on > .005 || dark > .08));
     aim();
   }
 

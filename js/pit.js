@@ -87,10 +87,11 @@ export function makePit({ scene, cam, sfx = {}, touch = false }) {
     S.wheel = {};
     for (const i of S.list) {
       const w = S.car.wheels[i], part = S.car.parts?.['wheel' + i];
-      const rec = S.wheel[i] = { w, part, spin: w.spin.rotation.x, steer: w.steer.rotation.y, bolts: part ? part.bolts.map(b => [b.mesh, b.mesh.visible]) : [] };
+      const missing = !!part && part.installed === false; if (missing) S.car.fix?.('wheel' + i); // 掉掉的輪子先放回輪轂上，動畫才會在車上
+      const rec = S.wheel[i] = { missing, w, part, spin: w.spin.rotation.x, steer: w.steer.rotation.y, bolts: part ? part.bolts.map(b => [b.mesh, b.mesh.visible]) : [] };
       w.spin.rotation.x = 0; w.steer.rotation.y = 0;
       for (const [m] of rec.bolts) m.visible = false;
-      if (part) { rec.p = part.group.position.clone(); rec.r = part.group.rotation.x; rec.vis = part.group.visible; }
+      if (part) { rec.p = part.group.position.clone(); rec.r = part.group.rotation.x; rec.vis = part.group.visible; if (rec.missing) part.group.visible = false; }
     }
     S.car.root.updateMatrixWorld(true);
   }
@@ -183,6 +184,7 @@ export function makePit({ scene, cam, sfx = {}, touch = false }) {
     const r = S.wheel[S.list[S.n]], g = r.part?.group;
     if (!g) return;
     const old = k < .5, u = ease(old ? k * 2 : (1 - k) * 2), side = r.w.side;
+    if (r.missing) g.visible = !old;
     g.position.set(r.p.x + side * .34 * Math.min(1, u * 1.8), r.p.y, r.p.z + (old ? 1 : -1) * .8 * cl((u - .45) / .55) * (r.w.z < 0 ? 1 : -1));
     g.rotation.x = r.r + (old ? 1 : -1) * u * u * 4;
     if (!old && !r.fresh) {
@@ -214,7 +216,7 @@ export function makePit({ scene, cam, sfx = {}, touch = false }) {
       const i = S.list[S.n], nut = S.nuts[i], k = cl(S.t / SWAP);
       nut.visible = k > .9; nut.position.copy(S.at.face).addScaledVector(S.at.out, -.012);
       swapAnim(k);
-      if (k >= 1) { swapAnim(1); S.phase = 'tighten'; S.g = 0; }
+      if (k >= 1) { swapAnim(1); S.phase = S.down ? 'turning' : 'tighten'; S.g = 0; } // 一路按著就直接開始鎖
     } else if (S.phase === 'turning') {
       S.g += dt * T.rate; spin(dt * 22 * Math.max(.15, 1 - S.g));
       if (S.g >= 1.08) over();

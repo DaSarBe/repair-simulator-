@@ -34,7 +34,7 @@ const SAY = {
 export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makePerson, touch }) {
   const list = [], hides = [], root = new THREE.Group(), ev = [], shapes = [];
   root.name = 'heist'; scene.add(root);
-  let day = 0, noise = 0, detect = 0, state = 'calm', hideIn = 0, warn = null, T = 0, frame = 0, locked = false, spotted = false, last = { x: 0, z: 0 }, hidden = false, carsCache = null, carsDirty = true;
+  let limit = 0, day = 0, noise = 0, detect = 0, state = 'calm', hideIn = 0, warn = null, T = 0, frame = 0, locked = false, spotted = false, last = { x: 0, z: 0 }, hidden = false, carsCache = null, carsDirty = true;
   const say = type => ev.push({ type, text: pick(SAY[type]) });
 
   // ===== 碰撞、視線、尋路 =====
@@ -340,6 +340,20 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     c.mode = 'respond'; c.cx = ox; c.cz = oz; c.rt = 0; c.riding = true; c.wait = 0; c.sp = null;
     c.speed = clamp((path(c.x, c.z, ox, oz).length + 2) / 6, 3.5, 13);
   }
+  // 已經有人報警、員警在找的時候又弄出聲音：最近的那位掉頭過來，搜索時間重算
+  function lure(e) {
+    const c = cops.filter(o => o.live && o.mode !== 'guard').reduce((a, o) => !a || hyp(o.x - e.x, o.z - e.z) < hyp(a.x - e.x, a.z - e.z) ? o : a, null); if (!c) return;
+    c.mode = 'respond'; c.cx = e.x; c.cz = e.z; c.rt = 0; c.riding = true; c.wait = 0; c.sp = null; c.speed = clamp((path(c.x, c.z, e.x, e.z).length + 2) / 6, 3.5, 13); hideIn = 6; state = 'alert'; ev.push({ type: 'again', text: '員警聽到聲音了，往這邊繞回來！' });
+  }
+  // 逃進車廠：一位員警站在門口守著；走出去就接著追。剛讀檔時路上還沒有員警，要先生一位
+  function post(x, z) {
+    const c = cops.find(c => c.live && c.mode === 'guard') || cops.find(c => c.live) || cops[0] || makeCop(); c.live = true; showCop(c, true);
+    c.mode = 'guard'; c.x = x; c.z = z; c.yaw = 0; c.riding = false; c.path = []; c.wait = 0; c.unseen = 0; c.bike.visible = false; return c;
+  }
+  function guard(x, z) { clearChase(); post(x, z); state = 'alert'; }
+  function resume(s, x, z) {
+    const c = cops.find(c => c.live && c.mode === 'guard') || post(x, z); c.mode = 'patrol'; c.cool = 0; state = 'alert'; startChase(c, s);
+  }
   function searchPoint(c) {
     for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r = 2.5 + Math.random() * 4, x = c.cx + Math.sin(a) * r, z = c.cz + Math.cos(a) * r; if (!grid[cell(x, z)]) return { x, z }; }
     return { x: c.x, z: c.z };
@@ -352,11 +366,12 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
   }
   function tickNoise(dt, s) {
     const n = thresholdOf(s), over = n && noise >= n.thr && s.mode !== 'safe' && s.mode !== 'hide';
+    limit = n ? n.thr : 0;
     if (!warn) { if (over) { warn = { t: 0, low: 0 }; say('warn'); } }
     else {
       warn.t += dt; warn.low = over ? 0 : warn.low + dt;
       if (warn.low > .45) warn = null;
-      else if (warn.t >= 1.2 && over) { warn = null; if (state === 'calm') { noise = 0; alarm(s, n.e); } }
+      else if (warn.t >= 1.2 && over) { warn = null; if (state === 'calm') { noise = 0; alarm(s, n.e); } else if (state === 'alert') { noise = 0; lure(n.e); } }
     }
     noise = Math.max(0, noise - dt * .55);
   }
@@ -364,6 +379,7 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
   function copTick(c, s, dt) {
     const dist = hyp(s.x - c.x, s.z - c.z);
     c.cool = Math.max(0, (c.cool || 0) - dt);
+    if (c.mode === 'guard') return; // 站在車廠門口等你出來
     if (c.mode === 'chase') {
       c.age += dt;
       const driving = s.mode === 'drive';
@@ -444,7 +460,11 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
   function tick(dt, s) {
     ev.length = 0; frame++;
     lod(s.x, s.z);
-    for (const e of list) e.z3.visible = !e.gone && active(s) && (s.time >= e.sleepAt || s.time % 1440 < 300) && hyp(e.x - s.x, e.z - s.z) < 45;
+    for (const e of list) {
+      const asleep = !e.gone && active(s) && (s.time >= e.sleepAt || s.time % 1440 < 300), d = hyp(e.x - s.x, e.z - s.z), told = s.known && s.known[e.id] >= 2;
+      e.z3.visible = asleep && told && d < 45;
+      if (asleep && !told && d < 4.5 && !s.paused && !e.snored) { e.snored = true; ev.push({ type: 'snore', text: '好像聽到打呼聲……車主睡了？' }); } else if (d > 9) e.snored = false;
+    }
     if (s.paused) return [];
     T += dt; const prev = last; last = { x: s.x, z: s.z };
     const on = active(s), want = on ? (s.heat < 30 ? 1 : s.heat < 65 ? 2 : 3) : 0;
@@ -470,7 +490,7 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     } else {
       if (!cops.some(c => c.live && c.sees)) detect = Math.max(0, detect - dt * .5);
       if (!detect) spotted = false;
-      state = hideIn > 0 || cops.some(c => c.live && (c.mode === 'respond' || c.mode === 'search')) ? 'alert' : 'calm';
+      state = hideIn > 0 || cops.some(c => c.live && ['respond', 'search', 'guard'].includes(c.mode)) ? 'alert' : 'calm';
     }
     return ev.slice();
   }
@@ -505,7 +525,8 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     remap() { base.fill(0); for (const b of W.col) stamp(base, b.x0 - .35, b.x1 + .35, b.z0 - .35, b.z1 + .35); restamp(); },
     full: e => full(e),
     cars() { if (carsDirty) { carsCache = list.filter(e => !e.gone).map(e => e.box); carsDirty = false; } return carsCache; },
-    addNoise: n => { noise = clamp(noise + n, 0, 1); },
+    addNoise: n => { noise = clamp(noise + n, 0, 1); }, guard, resume,
+    get limit() { return limit; },
     get noise() { return noise; }, get state() { return state; }, get detect() { return detect; }, get hideIn() { return hideIn; },
     get cops() { return cops.filter(c => c.live).map(c => ({ x: c.x, z: c.z, yaw: c.look, chasing: c.mode === 'chase' })); },
     _t: { cops, path, clear, push, candidates, carRect, grid, cell },

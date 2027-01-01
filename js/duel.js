@@ -125,7 +125,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     stop();
     const foe = o.foe, k = FOES[foe.name] || OTHER, at = o.at || { x: 0, z: 9.5 }, level = clamp(o.level || 0, 0, 1);
     S = {
-      o, foe, k, at, level, t: 0, ft: 0, phase: 'teach', pt: 0, grit: 100, face: 100, umb: !!o.umbrella, heat: o.heat || 0,
+      o, foe, k, at, level, copAt: rand(14, 40), t: 0, ft: 0, phase: 'teach', pt: 0, grit: 100, face: 100, umb: !!o.umbrella, heat: o.heat || 0,
       st: 'idle', s: 0, dur: 1.2, atk: null, n: 0, hits: 0, calls: 0,
       down: {}, block: false, press: -9, good: false, guard: 1, tired: 0, stag: 0, sw: -1, cd: 0, clampN: 0,
       shake: 0, lean: 0, flinch: 0, sayT: 0, bigT: 0, sparks: [], result: null,
@@ -155,7 +155,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     S.gritBar = side('them', foe.name, '堅持', k.w);
     S.bubble = el('duel-bubble', ui); S.big = el('duel-big', ui); S.cue = el('duel-cue', ui); S.flash = el('duel-flash', ui);
     S.tip = el('duel-tip', ui);
-    S.tip.textContent = isTouch() ? '發亮就「格擋」，暈了就「揮擊」！' : '對方發亮就按右鍵／空白鍵格擋，暈了按左鍵／E 敲下去！';
+    S.tip.textContent = isTouch() ? '看到「擋！」再按格擋就是完美格擋（兩次按要隔半秒），暈了就「揮擊」！' : '看到「擋！」再按右鍵／空白鍵是完美格擋（兩次按要隔半秒），暈了按左鍵／E 敲下去！';
     const g = el('duel-guard', ui, '<span>手勁</span><i><b></b></i>'); S.guardBox = g; S.guardBar = g.querySelector('b');
     if (isTouch()) for (const [name, label] of [['block', '格擋'], ['swing', '揮擊']]) {
       const b = el('duel-btn duel-' + name, ui, ic(name === 'block' ? 'shield' : 'swing') + label, 'button'); b.type = 'button'; S['b_' + name] = b;
@@ -258,7 +258,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     if (held) { play('clank'); big('擋住了', 'gray'); S.shake = .4; S.guard = Math.max(0, S.guard - .25); to('recover', .55); hurtMe(k.dmg * .38); return; }
     if (a.clamp) { grabBar(); hurtMe(k.dmg * .5); return; }
     play(k.make === slipper ? 'slap' : 'bang'); play('boing'); big(k.make === slipper ? '啪！' : '咚！', 'red'); burst(10, 'star', 50, 52); S.shake = 1; S.lean = a.side; S.flash.classList.remove('on'); void S.flash.offsetWidth; S.flash.classList.add('on');
-    foeSay('hit', 1.6); to('recover', .7); hurtMe(k.dmg * (.95 + S.level * .25));
+    foeSay('hit', 1.6); to('recover', .7); hurtMe(Math.min(45, k.dmg * (.95 + S.level * .25)));
     if (k.sp === 'slip' && S.st !== 'end' && Math.random() < .15) { to('slip', 1.6); foeSay('slip', 1.6); }
   }
 
@@ -300,7 +300,7 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     S.ft += dt; S.s += dt;
     const k = S.k;
     if (S.ft > 6 && S.tip.textContent) S.tip.textContent = '';
-    if (S.heat >= 60 && S.ft > 22) {
+    if (S.heat >= 60 && S.ft > S.copAt) {
       S.phase = 'police'; S.pt = 0; S.st = 'end'; S.cue.className = 'duel-cue'; S.fly = null; S.weapon.visible = true;
       S.cop = person({ name: '員警', shirt: 0x2b3f78, pants: 0x1a2138, hair: 0x15151a, hat: 0x1d2c5c, tie: 0xffd83a }, S.at.x + 2.4, S.at.z - .3, -Math.PI / 2);
       play('whistle'); say('員警', '嗶——！停停停！', 1.6); return;
@@ -426,6 +426,6 @@ export function makeDuel({ scene, cam, W, makePerson, sfx, touch }) {
     start, stop, tick, input,
     get active() { return !!S; },
     // 給測試看的狀態
-    get state() { return S && { phase: S.phase, st: S.st, s: S.s, dur: S.dur, ft: S.ft, t: S.t, face: S.face, grit: S.grit, n: S.n, result: S.result, stag: S.stag, hits: S.hits, clampN: S.clampN, tired: S.tired }; },
+    get state() { return S && { phase: S.phase, st: S.st, s: S.s, dur: S.dur, ft: S.ft, t: S.t, face: S.face, grit: S.grit, n: S.n, result: S.result, stag: S.stag, hits: S.hits, clampN: S.clampN, tired: S.tired, copAt: S.copAt }; },
   };
 }

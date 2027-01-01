@@ -1,0 +1,11 @@
+/* 收藏 App；桌面變 9 個 App，排成三乘三 */
+.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gz-grid .card header{flex-direction:column;align-items:flex-start}
+.gz-pic{display:block;align-self:center;width:min(100%,180px);flex:none}
+.gz-pic svg{display:block;width:100%;height:auto}
+.gz-pic.gz-locked{opacity:.75}
+.gz-off h3{color:var(--dim)}
+.gz-got{border-color:var(--yel)!important}.gz-got h3{color:var(--yel)}
+.gz-card .btn{width:100%!important}
+@media(orientation:landscape){.grid{gap:6px 2px}.app i{width:40px;height:40px}}
