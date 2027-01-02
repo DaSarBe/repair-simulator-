@@ -150,12 +150,60 @@ export function screech(k) {
 let exType = null, lastLoad = 0, popAt = 0;
 export function exhaust(type) {
   type = type || null; if (type === exType) return; exType = type;
-  if (eng) { engine(false); engine(true); }
+  if (eng) { const b = eng.flags; engine(false); engine(true, b); }
 }
 function osc(type, to) { const o = ac.createOscillator(); o.type = type; o.connect(to); o.start(); return o; }
-export function engine(on) {
+// ===== 機車引擎（單缸，全部用程式合成）：怠速是一顆一顆的「噗噗噗」，催下去接成「噗————」 =====
+const FIRE = 13; // 怠速每秒爆幾下
+let pops = {};
+function popLoop(miss) { // 一段 8 下爆發聲的迴圈；miss：火星塞壞掉，漏掉其中幾下
+  return pops[miss] ??= (() => {
+    const sr = ac.sampleRate, one = sr / FIRE, b = ac.createBuffer(1, Math.round(one * 8), sr), d = b.getChannelData(0); let seed = 7, low = 0;
+    for (let i = 0; i < d.length; i++) {
+      const n = Math.floor(i / one), t = (i - n * one) / sr, k = miss && (n === 2 || n === 5 || n === 6) ? .06 : [1, .86, .95, .82, 1, .9, .84, .93][n % 8];
+      seed = (seed * 16807) % 2147483647; low += (seed / 1073741823.5 - 1 - low) * .16;
+      d[i] = k * Math.min(1, t / .002) * Math.exp(-t / .016) * (Math.sin(6.2832 * (165 * t - 750 * t * t)) * .75 + low * 1.5);
+    }
+    return b;
+  })();
+}
+// flags：{ plug 火星塞（漏拍）、slip 皮帶或普利珠（轉速高車不快）、oil 沒機油（金屬摩擦）}
+function bikeVoice(flags) {
+  const out = ac.createGain(), cut = ac.createGain(); out.gain.value = .0001; cut.connect(out).connect(fx); const all = [], made = o => (all.push(o), o);
+  if (!nb) noise(.01, .001);
+  const pop = made(ac.createBufferSource()), pg = ac.createGain(); pop.buffer = popLoop(!!flags.plug); pop.loop = true; pop.connect(pg).connect(cut); pop.start();
+  const f = ac.createBiquadFilter(), tg = ac.createGain(), am = ac.createGain(), depth = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 1.2; tg.gain.value = .0001; am.gain.value = .7; depth.gain.value = .3; f.connect(am).connect(tg).connect(cut);
+  const a = made(osc('sawtooth', f)), b = made(osc('square', f)), lfo = made(osc('square', depth)); depth.connect(am.gain); a.frequency.value = FIRE * 3; b.frequency.value = FIRE * 2; lfo.frequency.value = FIRE;
+  let metal = null;
+  if (flags.oil) { const s = made(ac.createBufferSource()), q = ac.createBiquadFilter(), m = ac.createGain(), d = ac.createGain(), l = made(osc('sawtooth', d)); metal = { g: ac.createGain(), l }; s.buffer = nb; s.loop = true; q.type = 'bandpass'; q.frequency.value = 3100; q.Q.value = 7; m.gain.value = .5; d.gain.value = .5; d.connect(m.gain); l.frequency.value = FIRE; metal.g.gain.value = .0001; s.connect(q).connect(m).connect(metal.g).connect(cut); s.start(0, Math.random()); }
+  let missAt = 0;
+  return { out, all, flags,
+    // rpm 0（怠速）～1（催到底）；load 油門；t 幾點做到；level 音量倍數
+    set(rpm, load, t, level = 1) {
+      const fire = FIRE + rpm * 47, on = Math.min(1, rpm * 2.2);
+      pop.playbackRate.setTargetAtTime(Math.min(2.6, fire / FIRE), t, .06); pg.gain.setTargetAtTime(1 - on * .72, t, .06);
+      a.frequency.setTargetAtTime(fire * 3, t, .06); b.frequency.setTargetAtTime(fire * 2.01, t, .06); lfo.frequency.setTargetAtTime(fire, t, .06);
+      f.frequency.setTargetAtTime(420 + rpm * 1100 + load * 300, t, .08); tg.gain.setTargetAtTime(on * (.34 + load * .16), t, .06);
+      if (metal) { metal.g.gain.setTargetAtTime(.55 + rpm * .35, t, .08); metal.l.frequency.setTargetAtTime(fire, t, .06); }
+      out.gain.setTargetAtTime(level ? BIKE_VOL * (.85 + load * .15) * level : .0001, t, .08);
+      if (flags.plug && rpm > .12 && t >= missAt) { missAt = t + .16 + Math.random() * .32; cut.gain.setValueAtTime(.08, t); cut.gain.setValueAtTime(1, t + .05 + Math.random() * .06); }
+    } };
+}
+const BIKE_VOL = .15;
+// 客人騎車進出、試發動時的短短一段。kind：'in' 進來（催一下再回怠速）、'out' 騎走（越催越遠）、'test' 發動試聽
+let blip = null;
+export function bikeBlip(flags = {}, kind = 'test', vol = 1) {
+  if (!ac || !(vol > 0)) return; blip?.(); const v = bikeVoice(flags), t = ac.currentTime, dur = kind === 'test' ? 2.4 : 2.9;
+  const plan = kind === 'in' ? [[0, .45, .6], [1.1, .3, .2], [2, 0, 0]] : kind === 'out' ? [[0, 0, 0], [.35, .55, 1], [1.5, .75, .8]] : [[0, 0, 0], [.8, .8, 1], [1.5, 0, 0]];
+  plan.forEach(([at, rpm, load], i) => { const end = plan[i + 1]?.[0] ?? dur - .35; for (let s = at; s < end; s += .1) v.set(rpm, load, t + s, vol); });
+  v.out.gain.setTargetAtTime(.0001, t + dur - .35, .09); v.all.forEach(o => o.stop(t + dur + .2));
+  const stop = blip = () => { v.all.forEach(o => { try { o.stop(); } catch {} }); v.out.disconnect(); if (blip === stop) blip = null; };
+  v.all[0].onended = stop;
+}
+export function engine(on, bike) {
   if (!ac) return;
-  if (on && !eng) {
+  if (on && !eng && bike) { blip?.(); const v = bikeVoice(bike); eng = { bike: v, flags: bike, all: v.all, g: v.out }; }
+  else if (on && !eng) {
     const f = ac.createBiquadFilter(), g = ac.createGain();
     f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = .0001; f.connect(g).connect(fx);
     eng = { a: osc('sawtooth', f), b: osc('square', f), f, g, more: [], all: [] };
@@ -171,7 +219,9 @@ export function engine(on) {
   } else if (!on && eng) { eng.all.forEach(o => o.stop()); eng.g.disconnect(); eng.w && eng.w.g.disconnect(); eng = null; }
 }
 export function rev(k, load, alive) {
-  if (!eng) return; const f = 38 + k * 95, t = ac.currentTime, big = exType === 'cannon';
+  if (!eng) return;
+  if (eng.bike) { const o = eng.flags, rpm = o.slip ? Math.min(1, Math.max(k * 1.7, load * .92)) : Math.min(1, k * .78 + load * .22); return eng.bike.set(rpm, load, ac.currentTime, alive ? 1 : 0); }
+  const f = 38 + k * 95, t = ac.currentTime, big = exType === 'cannon';
   eng.a.frequency.setTargetAtTime(f, t, .06); eng.b.frequency.setTargetAtTime(f / 2, t, .06);
   for (const [o, r] of eng.more) o.frequency.setTargetAtTime(f * r, t, .06);
   eng.f.frequency.setTargetAtTime((220 + k * 700 + load * 260) * (big ? .7 : exType === 'twin' ? 1.25 : 1), t, .08);

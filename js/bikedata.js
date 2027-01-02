@@ -1,7 +1,15 @@
 // 機車的台詞和數值（散羊 弟覺）。想改價錢、台詞改這個檔就好
 export const BIKE_RATE = .2; // 沒有固定車的客人騎機車來的機率。另外兩台機車做好後調到約 1/3
-export const SCOOTER = { id: 'scooter', name: '散羊 弟覺', bike: true, body: 'scooter', L: 1.75, W: .66, color: 0x6e1e2b, plate: 'LZ-125' };
+export const SCOOTER = { id: 'scooter', name: '散羊 弟覺', bike: true, body: 'scooter', L: 1.75, W: .66, color: 0x6e1e2b, plate: 'SYD-385' };
 export const BIKE_OWNER = '里長嬸'; // 固定騎它來，車上有生活痕跡
+// 車牌照人名算，同一個人永遠同一面（不用存檔）。不用 I O Q、不用 4、避開難聽的字母組合
+const PLATE_A = 'ABCDEFGHJKLMNPRSTUVWXYZ', PLATE_N = '012356789', PLATE_NO = /^(SB|BJ|FK|FU|GG|JB)|(SB|BJ|FK|JB)$|^(GHB|ASS|SEX|DIE|GAY|DEA|BAD|SUK|SUX|FAP|CUM|TNT|KKK|WTF|TMD|CNM|NMB|SMD|KMN|PEE|JJB|LJ.|.LJ|GPP)$/;
+export function plateOf(who) {
+  if (who === BIKE_OWNER) return 'SYD-385';
+  let n = [...String(who)].reduce((a, c) => (a * 131 + c.codePointAt(0)) >>> 0, 2027);
+  const roll = s => { n = (Math.imul(n ^ (n >>> 15), 2246822519) + 374761393) >>> 0; return s[(n >>> 8) % s.length]; };
+  for (;;) { const a = roll(PLATE_A) + roll(PLATE_A) + roll(PLATE_A), d = roll(PLATE_N) + roll(PLATE_N) + roll(PLATE_N); if (!PLATE_NO.test(a) && a !== 'SYD') return `${a}-${d}`; }
+}
 export const NO_CAR = ['阿香', '石斑哥', '補習班老師', '夜市大哥', '鳳梨妹', '退休船長']; // 沒有固定車的客人
 export const BIKE_COLORS = [0x1f4437, 0xdfe1dd, 0x1b3260, 0xd9c48c]; // 墨綠、白、深藍、米黃（里長嬸是舊酒紅）
 

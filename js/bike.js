@@ -20,7 +20,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { wear } from './people.js';
 import { mesh, std, rbox, canvasTex, FONT, clamp, lerp } from './util.js';
-import { stuffFor, BIKE_OWNER } from './bikedata.js';
+import { stuffFor, plateOf, BIKE_OWNER, BIKE_COLORS } from './bikedata.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const X = V(1, 0, 0), UP = V(0, 1, 0);
@@ -82,12 +82,61 @@ export function loadBike() {
       const list = [], walk = o => { for (const c of o.children) { if (UNITS.includes(c.name) && c !== node) continue; if (c.isMesh) list.push(c); walk(c); } }; if (node.isMesh) list.push(node); walk(node);
       const pos = node.getWorldPosition(V()); units[name] = { pos, list: fuse(list, new THREE.Matrix4().makeTranslation(-pos.x, -pos.y, -pos.z), mats) };
     }
+    const tyre = {}, flat = {};
+    { const u = units.frontwheel.list.find(e => e.k === 'uber'); if (u) { const s = splitTyre(u.geo); tyre.front = s.tyre; tyre.rim = s.rim; flat.front = flatten(s.tyre); } const r = units.reartire?.list.find(e => e.k === 'uber'); if (r) flat.rear = flatten(r.geo); }
     const fl = []; far.scene.traverse(o => { if (o.isMesh) fl.push(o); }); const farList = fuse(fl, new THREE.Matrix4(), mats);
     for (const k in mats) { const t = mats[k]; share(t); t.side = THREE.DoubleSide; if (k === 'tx_wear') { t.transparent = true; t.alphaTest = .03; t.depthWrite = false; t.polygonOffset = true; t.polygonOffsetFactor = -1; t.polygonOffsetUnits = -2; t.side = THREE.FrontSide; if (t.map) t.map.anisotropy = 8; } else if (/^tx_/.test(k)) { t.transparent = false; t.alphaTest = .45; t.depthWrite = true; if (t.map) t.map.anisotropy = 8; } if (k === 'lens') { t.transparent = true; t.opacity = .2; t.depthWrite = false; } if (k === 'bag') t.depthWrite = false; if (k === 'red' || k === 'amber') { t.transparent = false; t.opacity = 1; t.depthWrite = true; } }
     const info = m.info, axis = V(...(info.steerAxis || [0, .9285, .3714])).normalize();
-    T = { units, farList, mats, UBER: uber(), info, axis, steer: V(...(info.steerPoint || [0, .62, -.463])), bolt: Object.fromEntries(info.bolts.map(b => [b.name, b])) };
+    T = { units, tyre, flat, farList, mats, UBER: uber(), info, axis, steer: V(...(info.steerPoint || [0, .62, -.463])), bolt: Object.fromEntries(info.bolts.map(b => [b.name, b])) };
     bikeReady = true; return true;
   }).catch(e => { console.warn('機車模型載不到，這次不出現機車', e); return false; });
+}
+
+// ===== 爆胎：輪胎往下塌、底部外擴（車軸降 SAG，貼地的地方壓平）=====
+export const SAG = .045;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+function flatten(geo) {
+  const g = geo.clone(), P = g.attributes.position, ground = -(R - SAG);
+  for (const i of new Set(g.index.array)) {
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const low = smooth((-y - .06) / .11), k = smooth((Math.hypot(y, z) - .14) / .045);
+    x *= 1 + low * low * k; z *= 1 + .07 * low * k; if (y < ground) y = ground + (y - ground) * .04;
+    P.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return share(g);
+}
+// 前輪的輪胎和輪框併在一起：照半徑和顏色拆成兩份（共用頂點，只分索引）
+function splitTyre(geo) {
+  const P = geo.attributes.position, C = geo.attributes.color, I = geo.index.array, r = i => Math.hypot(P.getY(i), P.getZ(i));
+  let outer = 0; for (let i = 1; i < P.count; i++) if (r(i) > r(outer)) outer = i;
+  const rubber = i => r(i) > .118 && (r(i) > .146 || Math.abs(C.getX(i) - C.getX(outer)) + Math.abs(C.getY(i) - C.getY(outer)) + Math.abs(C.getZ(i) - C.getZ(outer)) < .004);
+  const tyre = [], rim = []; for (let t = 0; t < I.length; t += 3) (rubber(I[t]) && rubber(I[t + 1]) && rubber(I[t + 2]) ? tyre : rim).push(I[t], I[t + 1], I[t + 2]);
+  const part = list => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(list); g.computeBoundingBox(); g.computeBoundingSphere(); return share(g); };
+  return { tyre: part(tyre), rim: part(rim) };
+}
+// 插在胎肩的大釘子＋一閃一閃的亮點。a：釘子在輪子上的角度（車身座標，0 朝車尾、π 朝車頭），side：偏向左右哪一邊
+let glintTex = null, nailMat = null, glintMat = null;
+function makeNail(a, side) {
+  glintTex ??= share(canvasTex(64, 64, g => {
+    const q = g.createRadialGradient(32, 32, 0, 32, 32, 20); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.25, 'rgba(255,240,170,.8)'); q.addColorStop(1, 'rgba(255,220,90,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = 'rgba(255,255,255,.95)'; for (const [w, h] of [[60, 3], [3, 60]]) { g.beginPath(); g.ellipse(32, 32, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+  }));
+  const tilt = side * .9, radial = V(0, Math.sin(a), Math.cos(a)), dir = radial.clone().multiplyScalar(Math.cos(tilt)).add(V(Math.sin(tilt), 0, 0)), base = radial.clone().multiplyScalar(.177 + .034 * Math.cos(tilt)).add(V(.044 * Math.sin(tilt), 0, 0));
+  const n = new THREE.Group(); n.position.copy(base); n.quaternion.setFromUnitVectors(UP, dir);
+  const steel = nailMat ??= share(new THREE.MeshStandardMaterial({ color: 0xeef3f6, roughness: .22, metalness: .55, emissive: 0x6a7278 }));
+  mesh(new THREE.CylinderGeometry(.0055, .0055, .036, 8), steel, 0, .012, 0, n).castShadow = false; mesh(new THREE.CylinderGeometry(.0175, .0175, .007, 16), steel, 0, .032, 0, n).castShadow = false;
+  const glint = new THREE.Sprite(glintMat ??= share(new THREE.SpriteMaterial({ map: glintTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))); glint.raycast = () => {}; glint.position.set(.006, .041, 0); n.add(glint);
+  glint.onBeforeRender = (r, sc, cam) => { glint.scale.setScalar(.05 + .045 * Math.max(0, Math.sin(performance.now() / 230)) ** 3); glint.updateMatrixWorld(); glint.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, glint.matrixWorld); };
+  return n;
+}
+
+// ===== 車牌：照 spec.plate 畫（模型原本的貼圖固定是一組號碼）=====
+function plateMat(text) {
+  const map = canvasTex(440, 240, (g, w, h) => {
+    g.fillStyle = '#eef0ec'; g.fillRect(0, 0, w, h); g.strokeStyle = '#17181a'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#17181a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `44px ${FONT}`; g.fillText('臺灣省', w / 2, 52);
+    g.font = '700 112px "Arial Narrow",Arial,sans-serif'; g.fillText(text, w / 2, 160, w - 40);
+  });
+  map.flipY = false; map.anisotropy = 8; const m = T.mats.tx_plate.clone(); m.map = map; return m;
 }
 
 // ===== 置物箱裡的東西 =====
@@ -150,14 +199,96 @@ function blockRider() {
   return g;
 }
 
+// 戴安全帽（帽子和頭髮藏起來）
+function addHelmet(M, color) {
+  const hats = []; M.root.traverse(o => { if (o.isMesh && /^(cap|hair|perm)/.test(o.material.name) && o.visible) hats.push(o); });
+  const h = new THREE.Group(), shell = new THREE.Mesh(new THREE.SphereGeometry(.162, 20, 14, 0, Math.PI * 2, 0, 1.75), std(color, .3)), rim = new THREE.Mesh(new THREE.TorusGeometry(.155, .012, 8, 24), std(0x22252a, .6));
+  rim.rotation.x = Math.PI / 2; rim.position.y = -.028; h.add(shell, rim); h.position.set(0, .095, .005); h.rotation.x = -.18; M.bones.head.add(h); for (const o of hats) o.visible = false;
+  return { h, hats };
+}
+
+// ===== 路上車流的機車 =====
+// 車身用遠景模型併成一個網格（一台一次繪圖）；騎士遠的時候是併好的簡單版，走近才換成有骨架的半寫實人物。
+// 姿勢只擺一次，之後不算動畫。模型載不到就不呼叫這裡，維持原本的方塊機車
+const LOOKS = [
+  { shirt: 0x2f6fb5, pants: 0x2d3648, hair: 0x1c1a18, helmet: 0xe9e4da },
+  { shirt: 0xd8576f, pants: 0x333a44, hair: 0x2a1c14, long: true, helmet: 0xf0a6b8 },
+  { shirt: 0x3f8f6a, pants: 0x5a4a38, hair: 0x8a8a86, fat: true, helmet: 0xf6c927 },
+  { shirt: 0xe6e0d0, pants: 0x3b4a63, hair: 0x111111, helmet: 0xd8392c },
+];
+const NEAR = 15, AWAY = 19; // 公尺：這麼近換成真人，離遠再換回來
+function weld(parts) { // [[幾何, 顏色, 矩陣]] 併成一個頂點色網格
+  const P = [], N = [], C = [], c = new THREE.Color();
+  for (const [geo, color, M] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (M) g.applyMatrix4(M);
+    const p = g.attributes.position, n = g.attributes.normal, vc = color == null ? g.attributes.color : null; if (color != null) c.set(color);
+    for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); if (vc) C.push(vc.getX(i), vc.getY(i), vc.getZ(i)); else C.push(c.r, c.g, c.b); }
+  }
+  const out = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) out.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); out.computeBoundingSphere(); return share(out);
+}
+const cached = {};
+let flatMat = null;
+const traffic = new Map(); // g → 這台的資料
+const bikeGeo = color => cached['bike' + color] ??= weld(T.farList.map(({ k, geo }) => [noStand(geo), k === 'uber' ? null : k === 'paint' ? color : T.mats[k].color.getHex()]));
+// 遠景模型是立著中柱的樣子，上路要收起來：兩輪之間貼近地面的三角形拿掉
+function noStand(geo) {
+  const P = geo.attributes.position, I = geo.index.array, keep = [], low = i => P.getY(i) < .16 && (P.getZ(i) > -.38 && P.getZ(i) < .4 || Math.abs(P.getX(i)) > .07);
+  for (let t = 0; t < I.length; t += 3) if (!(low(I[t]) || low(I[t + 1]) || low(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]);
+  const g = geo.clone(); g.setIndex(keep); return g;
+}
+function dollGeo(n) {
+  return cached['doll' + n] ??= (() => {
+    const L = LOOKS[n], parts = [], skin = 0xe3ab82, M = (x, y, z, rx = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(X, rx), V(1, 1, 1));
+    const box = (w, h, d, color, x, y, z, rx) => parts.push([new THREE.BoxGeometry(w, h, d), color, M(x, y, z, rx)]);
+    box(L.fat ? .42 : .34, .52, .22, L.shirt, 0, 1.15, .19, -.28); box(.17, .18, .17, skin, 0, 1.47, .1);
+    parts.push([new THREE.SphereGeometry(.165, 10, 7), L.helmet, M(0, 1.57, .1)]); if (L.long) box(.24, .2, .08, L.hair, 0, 1.4, .2);
+    for (const s of [-1, 1]) { box(.09, .09, .3, L.shirt, s * .22, 1.24, .02, -.5); box(.075, .075, .3, skin, s * .25, 1.07, -.16, -.25); box(.13, .13, .44, L.pants, s * .13, .84, .05, .12); box(.11, .46, .12, L.pants, s * .14, .61, -.17); box(.11, .07, .22, 0x22252a, s * .14, .39, -.2); }
+    return weld(parts);
+  })();
+}
+export function upgradeTraffic(list) {
+  if (!T) return; flatMat ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  let n = 0;
+  for (const t of list) {
+    if (!t.sc || traffic.has(t.g)) continue; const look = n % LOOKS.length, color = BIKE_COLORS[(n + 2) % BIKE_COLORS.length]; n++;
+    for (const m of [...t.g.children]) { m.geometry?.dispose(); m.removeFromParent(); }
+    const model = new THREE.Group(); t.g.add(model);
+    const body = new THREE.Mesh(bikeGeo(color), flatMat), doll = new THREE.Mesh(cached[`all${look}${color}`] ??= weld([[bikeGeo(color), null], [dollGeo(look), null]]), flatMat); body.castShadow = doll.castShadow = true; body.visible = false; model.add(body, doll); // doll：車加簡單版騎士併在一起；body：只有車
+    const hands = [-1, 1].map(s => { const o = new THREE.Object3D(); o.position.set(s * .285, 1.015, -.235); model.add(o); return o; });
+    traffic.set(t.g, { t, look, seed: 11 + n * 97, model, body, doll, hands, rider: null, ready: false, near: false });
+  }
+}
+function makeRider(r) {
+  const L = LOOKS[r.look], box = new THREE.Group(), g = new THREE.Group(); box.add(g);
+  const man = wear({ g, tick() {} }, null, { look: L, seed: r.seed }); r.rider = box;
+  man.ready?.then(M => {
+    if (!M) return; addHelmet(M, L.helmet); M.root.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    // 先掛到車上、矩陣更新好再擺姿勢
+    r.model.add(box); r.t.g.updateMatrixWorld(true);
+    ridePose(r.model, { g, root: M.root, bones: M.bones, rest: Object.values(M.bones).map(b => [b, b.quaternion.clone(), b.position.clone()]) }, r.hands);
+    r.ready = true; r.body.visible = r.near; r.doll.visible = !r.near; if (!r.near) box.removeFromParent();
+  });
+}
+export function tickRiders(cam, max = 9) { // max：同時最多幾台用有骨架的人（手機少一點）
+  let n = 0; for (const r of traffic.values()) if (r.near) n++;
+  for (const r of traffic.values()) {
+    const p = r.t.g.position, d = Math.hypot(p.x - cam.position.x, p.z - cam.position.z), near = d < (r.near ? AWAY : NEAR);
+    if (near === r.near || near && n >= max) continue; r.near = near; n += near ? 1 : -1;
+    if (near && !r.rider) makeRider(r);
+    if (r.ready) { if (near) r.model.add(r.rider); else r.rider.removeFromParent(); r.body.visible = near; r.doll.visible = !near; }
+  }
+  return [...traffic.values()].filter(r => r.near).length;
+}
+
 // ===== 造一台 =====
 export function buildBike(spec) {
   const { units, info } = T, UBER = T.UBER, axis = T.axis;
   const root = new THREE.Group(), body = new THREE.Group(), pivot = new THREE.Group(), model = new THREE.Group(); root.add(body); body.add(pivot); pivot.add(model); pivot.position.z = -WHEEL_Z; model.position.z = WHEEL_Z;
   const paint = T.mats.paint.clone(); paint.color.set(spec.color); paint.roughness = .42;
   const brakeMat = T.mats.red.clone(); brakeMat.emissive.setHex(0xff2010); brakeMat.emissiveIntensity = .15;
-  const matOf = k => k === 'uber' ? UBER : k === 'paint' ? paint : k === 'red' ? brakeMat : T.mats[k];
-  const add = (list, parent, shadow = true) => list.map(({ k, geo }) => { const m = new THREE.Mesh(geo, matOf(k)); m.castShadow = shadow && k !== 'lens' && k !== 'bag' && k !== 'tx_wear'; m.receiveShadow = true; parent.add(m); return m; });
+  let plate = null, plateText = '';
+  const matOf = k => k === 'tx_plate' ? (plate ??= plateMat(spec.plate)) : k === 'uber' ? UBER : k === 'paint' ? paint : k === 'red' ? brakeMat : T.mats[k];
+  const plates = [], add = (list, parent, shadow = true) => list.map(({ k, geo }) => { const m = new THREE.Mesh(geo, matOf(k)); m.castShadow = shadow && k !== 'lens' && k !== 'bag' && k !== 'tx_wear'; m.receiveShadow = true; parent.add(m); if (k === 'tx_plate') plates.push(m); return m; });
   const steer = new THREE.Group(); steer.position.copy(T.steer); model.add(steer);
   const nearSet = [steer]; // 遠處整組換成遠景版
   // 單位：放在 parent 底下、原點照模型
@@ -193,15 +324,22 @@ export function buildBike(spec) {
   const rollers = part('rollers', 'roller', '普利珠', model, 'cvt', ['belt'], ['rollers', 'rollers_bad'], swapBad, .11);
   const sidecap = part('sidecap', null, '檢修蓋', model, 'plug', [], ['sidecap'], undefined, .11);
   const plug = part('plug', 'bikePlug', '火星塞', model, 'plug', ['sidecap'], ['plug', 'plug_bad'], swapBad, .11);
-  // 前輪：沒有現成的釘子，抄後輪那根
-  const nailGeo = () => units.nail ? units.nail.list : [];
-  let frontNail, frontTire;
-  const frontwheel = part('frontwheel', 'bikeTire', '前輪', steer, 'front', [], ['frontwheel'], (b, s) => { if (frontNail) frontNail.visible = b; if (frontTire) frontTire.scale.set(1.12, b ? .93 : 1, b ? .93 : 1); if (!b && frontTire) frontTire.scale.set(1, 1, 1); });
-  frontTire = frontwheel.sub[0]; frontNail = new THREE.Group(); frontNail.position.set(0, -.079, -.199); frontNail.rotation.y = Math.PI; add(nailGeo(), frontNail, false); frontNail.scale.setScalar(1.8); frontwheel.sub[0].add(frontNail); frontNail.visible = false;
+  // 爆胎：好胎藏起來、換成塌掉的胎。塌的那份不跟著輪子轉（貼地的地方永遠在下面），釘子跟著輪子轉
+  const flatTyre = (tyre, geo, parent, wheel, a, side) => {
+    const flat = new THREE.Mesh(T.flat[geo], tyre.material); flat.castShadow = flat.receiveShadow = true; parent.add(flat);
+    const nail = makeNail(a, side); parent.add(nail);
+    const f = { wheel: null, bad: false, set(b) { f.bad = b; tyre.visible = !b; flat.visible = nail.visible = b; } };
+    flat.updateMatrixWorld = function (force) { const w = wheel(); this.rotation.x = w.installed ? -w.group.rotation.x : 0; THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
+    f.set(false); return f;
+  };
+  let frontFlat = null, rearFlat = null;
+  const frontwheel = part('frontwheel', 'bikeTire', '前輪', steer, 'front', [], ['frontwheel'], b => frontFlat?.set(b));
+  { const g = frontwheel.sub[0], whole = g.children.find(m => m.material === UBER); if (whole) { const tyre = new THREE.Mesh(T.tyre.front, UBER); tyre.castShadow = tyre.receiveShadow = true; g.add(tyre); whole.geometry = T.tyre.rim; frontFlat = flatTyre(tyre, 'front', g, () => frontwheel, Math.PI + .22, .55); } }
   const shoes = part('shoes', 'shoe', '煞車皮', steer, 'front', ['frontwheel'], ['shoes', 'shoes_bad'], swapBad, .12);
-  const rearwheel = part('rearwheel', 'bikeTire', '後輪', model, 'rear', [], ['rearwheel', 'reartire', 'tire_flat', 'nail'], (b, s) => { s[1].visible = !b; s[2].visible = b; s[3].visible = b; });
+  const rearwheel = part('rearwheel', 'bikeTire', '後輪', model, 'rear', [], ['rearwheel', 'reartire'], b => rearFlat?.set(b));
+  { const g = rearwheel.sub[1], tyre = g.children.find(m => m.material === UBER); if (tyre) rearFlat = flatTyre(tyre, 'rear', g, () => rearwheel, -.12, -.75); }
   const drain = part('drain', 'oil', '卸油螺絲', model, 'oil', [], ['drain'], undefined, .09);
-  frontwheel.big = rearwheel.big = true; rearwheel.sub[3].scale.setScalar(1.8); /* 釘子放大一點才看得到 */
+  frontwheel.big = rearwheel.big = true;
   for (const n of [1, 2, 6, 7]) bolt(cover, 'cvt_cover_' + n, .0115);
   for (const n of [3, 4, 5, 8]) { const d = T.bolt['cvt_cover_' + n]; if (!d) continue; const m = mesh(hex, std(0x767c80, .5, .7), 0, 0, 0, cover.group); m.scale.set(.007, .6, .007); m.position.fromArray(d.pos).sub(units.cover.pos); m.quaternion.setFromUnitVectors(UP, V(...d.dir)); m.castShadow = false; } // 只是裝飾，不用拆
   bolt(sidecap, 'sidecap_screw', .0115);
@@ -247,7 +385,9 @@ export function buildBike(spec) {
     L: spec.L, W: spec.W, R, wheelbase: 2 * WHEEL_Z, zf: -.86, zc: 0, eye: V(0, 1.42, .1), lift: 0, camH: 1.25,
     seatOpen: false, seatA: 0, riding: false, steerA: 0, parked: false, isFar: false, stuff: null,
     // 誰的車：里長嬸的車有菜籃、安全帽、刮傷、平安符、坐墊膠帶
-    owner(who) { owner = who === BIKE_OWNER; for (const g of [amulet, basket, helmet, scratch, tape]) g.visible = owner; car.stuff = stuffFor(who); if (item) item.removeFromParent(); item = makeStuff(car.stuff.id); item.position.set(0, .625, .33).sub(units.bucket.pos); item.visible = false; bucket.add(item); },
+    owner(who) {
+      const text = plateOf(who); if (text !== plateText) { plateText = text; car.spec = { ...spec, plate: text }; const old = plate; plate = plateMat(text); for (const m of plates) m.material = plate; if (old) { old.map.dispose(); old.dispose(); } }
+      owner = who === BIKE_OWNER; for (const g of [amulet, basket, helmet, scratch, tape]) g.visible = owner; car.stuff = stuffFor(who); if (item) item.removeFromParent(); item = makeStuff(car.stuff.id); item.position.set(0, .625, .33).sub(units.bucket.pos); item.visible = false; bucket.add(item); },
     get item() { return item; },
     // 騎士。who 是客人名字（或 '老闆'）；null 加 look 是小弟；who、look 都沒給就是下車
     rider(who, look, seed) {
@@ -261,9 +401,8 @@ export function buildBike(spec) {
       if (!man.ready) { blocky(); return r.ready = Promise.resolve(); }
       return r.ready = man.ready.then(M => {
         if (rider !== r) return; if (!M) return blocky();
-        const bones = M.bones, hats = []; M.root.traverse(o => { if (o.isMesh && /^(cap|hair|perm)/.test(o.material.name) && o.visible) hats.push(o); });
-        const h = new THREE.Group(), shell = new THREE.Mesh(new THREE.SphereGeometry(.162, 20, 14, 0, Math.PI * 2, 0, 1.75), std(owner && who === BIKE_OWNER ? 0xf0a6b8 : who === '老闆' ? 0xffd83a : 0xe9e4da, .3)), rim = new THREE.Mesh(new THREE.TorusGeometry(.155, .012, 8, 24), std(0x22252a, .6));
-        rim.rotation.x = Math.PI / 2; rim.position.y = -.028; h.add(shell, rim); h.position.set(0, .095, .005); h.rotation.x = -.18; if (who === '退休船長') { h.scale.setScalar(1.16); h.position.z = .018; } /* 帽子跟人連在一起，安全帽大一號才蓋得住 */ bones.head.add(h); for (const o of hats) o.visible = false;
+        const bones = M.bones, { h, hats } = addHelmet(M, owner && who === BIKE_OWNER ? 0xf0a6b8 : who === '老闆' ? 0xffd83a : 0xe9e4da);
+        if (who === '退休船長') { h.scale.setScalar(1.16); h.position.z = .018; } /* 帽子跟人連在一起，安全帽大一號才蓋得住 */
         r.data = { g, root: M.root, bones, helmet: h, rest: Object.values(bones).map(b => [b, b.quaternion.clone(), b.position.clone()]) };
         car.pose();
       });
@@ -301,7 +440,10 @@ export function buildBike(spec) {
       plugcap.visible = !f && !sidecap.installed && plug.installed; if (plug.installed) plug.sub.forEach((c, i) => c.visible = !sidecap.installed && plug.bad === (i === 1)); else plug.sub.forEach((c, i) => c.visible = plug.bad === (i === 1));
       shoes.sub.forEach((c, i) => c.visible = (!frontwheel.installed || !shoes.installed) && shoes.bad === (i === 1));
       if (frontwheel.installed) frontwheel.sub[0].visible = true;
-      stand.rotation.x = lerp(stand.rotation.x, car.riding ? -1.3 : 0, k); pivot.rotation.x = lerp(pivot.rotation.x, car.riding ? 0 : -.024, k); sidestand.rotation.x = 0;
+      // 爆胎：扁的那一頭往下掉、車身歪一點；停著的時候把輪子轉到釘子朝維修鏡頭的角度
+      const sagF = frontwheel.installed && frontwheel.bad ? SAG : 0, sagR = rearwheel.installed && rearwheel.bad ? SAG : 0;
+      if (car.parked && !car.riding) for (const w of [frontwheel, rearwheel]) if (w.installed && w.bad) w.group.rotation.x = 0;
+      stand.rotation.x = lerp(stand.rotation.x, car.riding ? -1.3 : 0, k); pivot.rotation.x = lerp(pivot.rotation.x, (car.riding ? 0 : -.024) + (sagR - sagF) / (2 * WHEEL_Z), k); car.drop = lerp(car.drop || 0, -sagF, k); const q = root.position; pivot.position.y = car.drop + (Math.abs(q.x) < 9 && q.z > -7 && q.z < 6 ? Math.max(0, .07 - q.y) : 0); /* 車廠地板比馬路高 7 公分，沒升起來時輪子不能陷進去 */ pivot.rotation.z = lerp(pivot.rotation.z, sagF || sagR ? (sagF ? -.09 : .09) : 0, k); sidestand.rotation.x = 0;
       helmet.visible = owner && !car.riding && !f;
       basket.visible = scratch.visible = owner && !f; /* 里長嬸的東西，別人的車不能有 */
       steer.quaternion.setFromAxisAngle(axis, car.steerA);
@@ -317,7 +459,7 @@ export function buildBike(spec) {
       if (z === 'rear') return { p: V(.5, .25, 1.55), t: V(0, .22, .62), fov: 40 };
       return { p: V(-.62, 1.52, .82), t: V(0, .66, .3), fov: 44 };
     },
-    dispose() { root.removeFromParent(); if (rider) rider.box.removeFromParent(); root.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); }); paint.dispose(); brakeMat.dispose(); },
+    dispose() { root.removeFromParent(); if (rider) rider.box.removeFromParent(); root.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); }); if (plate) { plate.map.dispose(); plate.dispose(); } paint.dispose(); brakeMat.dispose(); },
   };
   car.owner('');
   return car;

@@ -5,7 +5,7 @@ import { CARS, AUTOS, KINDS, PEOPLE, PLACES, GOOD, LATE, SLOW, DENT, LOOSE, UPGR
 import { RUSH_MIN, SLOW_MIN, instant, order, onWay, minLeft, arrived } from './orders.js';
 import { makePour } from './pour.js';
 import { buildCar, MAT } from './car.js';
-import { buildBike, loadBike, bikeReady, LIFT } from './bike.js';
+import { buildBike, loadBike, bikeReady, upgradeTraffic, tickRiders, LIFT } from './bike.js';
 import { BIKE_RATE, BIKE_OWNER, NO_CAR, BIKE_COLORS, BIKE_FAULT, BIKE_ZONES, FALL_SAY } from './bikedata.js';
 import { sweepPeople, loadPerson, wear, warmWith, seedOf } from './people.js';
 import { openBackup } from './backup.js';
@@ -319,13 +319,13 @@ function bikeStep(dt) {
 }
 // 客人上車、往大門騎出去
 function rideOut(j, done) {
-  const c = j.car, g = j.man.g, b = c.root.position, go = () => { g.visible = false; c.lift = b.y = 0; mount(j, j.p.name); sfx.horn(); sfx.carIn(); const z = b.z; tween(2.8, k => { b.z = lerp(z, 15, k * k); spinTo(c, b.z); }, done); };
+  const c = j.car, g = j.man.g, b = c.root.position, go = () => { g.visible = false; c.lift = b.y = 0; mount(j, j.p.name); sfx.horn(); bikeSound(j, 'out'); const z = b.z; tween(2.8, k => { b.z = lerp(z, 15, k * k); spinTo(c, b.z); }, done); };
   if (!g.visible) return go();
   const side = [b.x - .6, b.z + .2]; walkTo(j, [...shop.path(g.position.x, g.position.z, side[0], side[1]).slice(1), side], go);
 }
 function arriveBike(j) {
   const { car, man } = j, b = BAYS[j.bay]; car.root.position.set(b.x, 0, 13); mount(j, j.p.name); man.g.visible = false;
-  sfx.horn(); sfx.carIn(); toast(`叭叭！${j.p.name}騎機車來了`, 2.2);
+  sfx.horn(); bikeSound(j, 'in'); toast(`叭叭！${j.p.name}騎機車來了`, 2.2);
   tween(2.6, k => { car.root.position.z = lerp(13, b.z, k); spinTo(car, car.root.position.z); }, () => {
     car.off(); sfx.clank(); man.g.visible = true; man.g.position.set(b.x - .6, .07, b.z + .25); if (mode === 'walk' && indoor() && T - turnedAt > .6 && !auto) nudge = { g: man.g, t: 1.8 };
     walkTo(j, [[b.x - .95, b.z + 1.5], [b.x - 2.35, 2.6]], () => { man.g.rotation.y = .4; man.wave && man.wave(2.5); j.state = 'ask'; j.askP = 1; sfx.good(); save(); });
@@ -377,10 +377,13 @@ function check(car) {
   return { bad: all.filter(p => p.bad), loose: all.reduce((s, p) => s + l(p), 0), out: car.bolts.filter(b => b.state === 'out' && !(b.part.optional && !b.part.installed)).length, of: l };
 }
 const kindBad = (car, k) => Object.values(car.parts).some(p => p.kind === k && p.bad);
+// 機車哪裡壞，引擎聲就帶哪種味道；遠一點小聲一點
+const bikeNoise = ks => ({ plug: ks.includes('bikePlug'), slip: ks.includes('belt') || ks.includes('roller'), oil: ks.includes('oil') });
+const bikeSound = (j, kind) => { const p = j.car.root.position, d = Math.hypot(me.x - p.x, me.z - p.z); A.bikeBlip(bikeNoise(Object.values(j.car.parts).filter(q => q.bad).map(q => q.kind)), kind, away ? 0 : clamp(1 - (d - 7) / 25, 0, 1)); };
 function testStart(j) {
   const m = missing(j.car); if (m) return toast(`${m}還沒裝回去，先別發動`); if (j.dry) return toast(j.car.bike ? '機油還沒倒。到引擎底下那邊倒' : '冷卻水還沒加。打開引擎蓋倒一下');
   if (j.cat && !j.cat.gone) { sfx.meow(); return say('引擎室', '「喵——！」……引擎會喵？打開引擎蓋看看吧。', [{ t: '嚇我一跳' }]); }
-  const c = check(j.car), ks = [...new Set(c.bad.map(p => p.kind))]; j.tested = true; sfx.crank();
+  const c = check(j.car), ks = [...new Set(c.bad.map(p => p.kind))]; j.tested = true; sfx.crank(); if (j.car.bike) setTimeout(() => A.bikeBlip(bikeNoise(ks), 'test'), 650);
   if (ks.includes('battery')) { sfx.click(); return say('試發動', KINDS.battery.test, [{ t: '嗯……我懂了' }]); }
   setTimeout(() => { if (ks.includes('plug') || ks.includes('bikePlug')) { sfx.bang(); puff(j.car, 0x222222, 'rear'); } if (ks.includes('radiator') || ks.includes('hose')) { sfx.hiss(); puff(j.car, 0xffffff, 'front'); } if (ks.includes('brake') || ks.includes('shoe')) sfx.squeal(); if (ks.includes('oil')) puff(j.car, 0x33302c, 'rear', 5); if (ks.includes('bikeTire')) sfx.hiss(); }, 700);
   const t = ks.map(k => KINDS[k].test); if (c.loose > .5) t.push('還有「叮鈴叮鈴」的聲音，有螺絲沒鎖好。');
@@ -815,7 +818,7 @@ function crewDeliver(m, j, boss) { // boss：老闆走到旁邊親自驗收
   const w = workers.get(m.id); j.ready = 0; m.st = 'deliver'; m.doing = `交車給${j.p.name}`; w.bubble(lines(m, 'auto'), 3); if (mark && mark === j) mark = null;
   const done = () => { autoSettle(j, m, boss); idle(m); }; j.boss = boss;
   if (j.wait) { const p = j.man.g.position; walkW(w, p.x + .8, p.z + .8, () => { w.bubble('車好了，請簽收', 2); m.t = 2; m.next = done; }); return; }
-  const c = j.car.root.position; j.state = 'leaving'; w.g.visible = false; sfx.start(); if (j.car.bike) { j.car.lift = c.y = 0; mount(j, null, m.look, seedOf(m.crewId || m.id)); } const z = c.z; lift(j, false); tween(3, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(q => { q.spin.rotation.x = c.z / q.r; }); }, () => { j.car.root.visible = false; m.t = 22; m.next = () => { w.g.visible = true; w.g.position.set(0, .07, 9); done(); }; });
+  const c = j.car.root.position; j.state = 'leaving'; w.g.visible = false; if (j.car.bike) { j.car.lift = c.y = 0; mount(j, null, m.look, seedOf(m.crewId || m.id)); bikeSound(j, 'out'); } else sfx.start(); const z = c.z; lift(j, false); tween(3, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(q => { q.spin.rotation.x = c.z / q.r; }); }, () => { j.car.root.visible = false; m.t = 22; m.next = () => { w.g.visible = true; w.g.position.set(0, .07, 9); done(); }; });
 }
 function autoSettle(j, m, boss) { // 沒親自驗收：工錢七折、沒小費
   const b = bill(j, false); if (!boss) b.total = Math.max(0, Math.round(b.labor * .7 + b.parts - b.fine)); if (m.naughty && Math.random() < .3) { cash(300, `${m.name}分你一半`); G.swaps.push({ who: j.p.name, cost: 900, q: .5, crew: m.name }); addHeat(3); }
@@ -1167,7 +1170,7 @@ function startRide(j) {
   j.man.g.visible = true; j.man.g.position.set(D.man.x, .08, D.man.z); j.man.g.rotation.y = D.face; j.walking = false; j.walkId = -1; c.parked = false; c.seatOpen = false; c.seatA = 0; c.steerA = 0;
   drive = newDrive(c, { j, D, yaw: Math.PI, par: r.len / 4.8 + 20, r, wob: [ck.of(P.frontwheel), ck.of(P.rearwheel), ck.of(P.cover), 0], brake: off('shoes') || ck.of(P.frontwheel) >= 1 ? .35 : 1, flat: ['frontwheel', 'rearwheel'].flatMap((id, i) => P[id].bad ? [i] : []), plug: off('plug') || off('drain'), slip: off('belt') || off('rollers') });
   mount(j, '老闆'); night.headlights(c.root, c.zf); parkTow(); j.gone = true; sfx.doorShut();
-  ring.visible = true; ring.position.set(D.stop.x, .05, D.stop.z); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true);
+  ring.visible = true; ring.position.set(D.stop.x, .05, D.stop.z); setMode('drive'); cam.fov = 72; cam.updateProjectionMatrix(); A.engine(true, { plug: off('plug'), slip: !!drive.slip, oil: off('drain') });
 }
 const HOOT = ['你會不會開車啦！', '駕照是雞腿換的喔！', '我的豆花啊——！', '看路啦師傅！'];
 function hurt(imp, what) {
@@ -1406,7 +1409,7 @@ function askTick(dt) {
   if (!G.tut || away || drive || !['walk', 'focus'].includes(mode) || Math.hypot(me.x, me.z) > 60) return;
   for (const j of G.jobs) if (j && j.state === 'ask' && !j.mod && !j.crew) {
     j.askP = (j.askP ?? 1) - dt / ASK; if (!j.warned && j.askP < .35) { j.warned = 1; sfx.horn(); note('talk', `${j.p.name}等很久了`, '再不招呼就要走了', 'jobs', true); }
-    if (j.askP <= 0) { j.state = 'leaving'; j.man.g.visible = false; sfx.sad(); toast(`${j.p.name}走了：等太久沒人招呼，這單沒賺到`, 5); if (j.car.bike) { j.car.lift = j.car.root.position.y = 0; mount(j, j.p.name); } const c = j.car.root.position, z = c.z; tween(2.8, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(w => { w.spin.rotation.x = c.z / w.r; }); }, () => { j.warned = 0; j.car.dispose(); j.man.g.removeFromParent(); if (G.jobs[j.bay] === j) { G.jobs[j.bay] = null; G.next[j.bay] = 6; } save(); }); }
+    if (j.askP <= 0) { j.state = 'leaving'; j.man.g.visible = false; sfx.sad(); toast(`${j.p.name}走了：等太久沒人招呼，這單沒賺到`, 5); if (j.car.bike) { j.car.lift = j.car.root.position.y = 0; mount(j, j.p.name); bikeSound(j, 'out'); } const c = j.car.root.position, z = c.z; tween(2.8, k => { c.z = lerp(z, 15, k * k); j.car.wheels.forEach(w => { w.spin.rotation.x = c.z / w.r; }); }, () => { j.warned = 0; j.car.dispose(); j.man.g.removeFromParent(); if (G.jobs[j.bay] === j) { G.jobs[j.bay] = null; G.next[j.bay] = 6; } save(); }); }
   }
 }
 function deliver() { const got = arrived(G); if (!got.length) return; const names = [...new Set(got.map(o => (o.tier === 'std' ? '' : TIERS[o.tier].name) + KINDS[o.kind].name))].join('、'); note('box', '外送到了', `${names}放進庫存了`, 'parts'); save(); if (focus?.card && got.some(o => o.kind === focus.card.kind)) showCard(focus.card); }
@@ -1447,7 +1450,7 @@ function step(dt) {
   for (const f of folks) { const v = Math.hypot(f.man.g.position.x - cam.position.x, f.man.g.position.z - cam.position.z) < 55; f.man.g.visible = v; if (v) f.man.tick(T, false, mode === 'dialog' && $('#say').children[0].textContent === f.name); }
   if (W.cat) W.cat.userData.tail.rotation.z = Math.sin(T * 2) * .5;
   for (let i = puffs.length; i--;) { const m = puffs[i], u = m.userData; u.t += dt; m.visible = u.t > 0; if (u.t > 0) { m.position.addScaledVector(u.v, dt); m.scale.setScalar(1 + u.t * 1.8); m.material.opacity = .55 * (1 - u.t / 1.6); } if (u.t > 1.6) { scene.remove(m); m.material.dispose(); puffs.splice(i, 1); } }
-  tickTraffic(traffic, dt, drive ? drive.car.root.position : live && !indoor() ? me : null);
+  tickTraffic(traffic, dt, drive ? drive.car.root.position : live && !indoor() ? me : null); tickRiders(cam, touch ? 2 : 9);
   if (ring.visible) ring.scale.setScalar(1 + Math.sin(T * 4) * .05);
   if (mode !== 'title') { cam.updateMatrixWorld(); drawActs(); goal(); jobTag(); shiftCam(dt); } notes.tick(PHONE_OK.includes(mode) && !busy || mode === 'focus'); if (phone && live) phone.tick(performance.now());
   sweepPeople(cam, scene, dt); const c = cam.position; sun.target.position.set(Math.round(c.x / 2) * 2, 0, Math.round(c.z / 2) * 2); night.set(live ? G.time / 60 % 24 : 10, c, away); sun.position.copy(sun.target.position).addScaledVector(night.sunDir, 58); W.sky.position.set(c.x, 0, c.z);
@@ -1476,7 +1479,7 @@ async function boot() {
   W = buildWorld(scene); traffic = makeTraffic(scene, touch ? 7 : 11);
   warmWith(renderer, scene);
   await Promise.race([loadCars({ touch }), new Promise(r => setTimeout(r, 8000))]).catch(e => console.warn('車子模型載不到，先用簡單版', e)); // 太慢就先用方塊車開門
-  const bikes = loadBike(); bikes.then(ok => { if (ok && live && benched.length) unbench(); }); /* 機車在背景載入；存檔裡有機車客人才等它 */
+  const bikes = loadBike(); bikes.then(ok => { if (!ok) return; upgradeTraffic(traffic); if (live && benched.length) unbench(); }); /* 機車在背景載入；存檔裡有機車客人才等它 */
   if (savedText()?.includes('"scooter"')) await Promise.race([bikes, new Promise(r => setTimeout(r, 10000))]);
   const late = () => carsRest?.then(() => { if (rc && !rc.car.skin && !racing) makeRc(); }); late(); // 我們的賽車也等新車身載到再換
   H = makeHeist({ scene, W, CARS: AUTOS, PEOPLE, buildCar, makePerson, touch }); night = makeNight({ scene, renderer, sun, hemi, W, garageLights, touch, cam }); tow = buildTowTruck(); parkTow(); scene.add(tow.root); W.col.push({ x0: -5.5, x1: -3.3, z0: -6.8, z1: -5.7 });
@@ -1512,4 +1515,4 @@ function draw() {
   if ((mode === 'walk' || mode === 'dialog') && !hiding) for (const g of hero.hidden) hide(g);
   renderer.render(scene, cam); for (const o of lodOff) o.visible = true; lodOff.length = 0;
 }
-window.garage = { save, writeSave, crewCtx, crewDeliver, buildBike, loadBike, get benched() { return benched; }, restoreJob, get goals() { return goalUI; }, signup, results, solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, notes, note, guide: () => guide, get phone() { return phone; }, takeTips, leadTo, sound: A, setDest, endDest, mapPins, get dest() { return dest; }, get walkR() { return walkR; }, arrows, get shiftX() { return shiftX; }, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get lampGuy() { return lampGuy; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
+window.garage = { traffic: () => traffic, riders: () => tickRiders(cam, touch ? 2 : 9), save, writeSave, crewCtx, crewDeliver, buildBike, loadBike, get benched() { return benched; }, restoreJob, get goals() { return goalUI; }, signup, results, solid, hero: () => hero, get obj() { return obj; }, get auto() { return auto; }, followGoal, tapAt, cands, quote, toastQ, notes, note, guide: () => guide, get phone() { return phone; }, takeTips, leadTo, sound: A, setDest, endDest, mapPins, get dest() { return dest; }, get walkR() { return walkR; }, arrows, get shiftX() { return shiftX; }, fade, pads: () => ({ gas: ped.gas, back: viewHold, stick: [stick.x, stick.y] }), goTrack, leaveTrack, runRace, teamCtx, makeRc, endRace, results, recognised, trackActs, get racing() { return racing; }, get R() { return R; }, get track() { return track; }, get pit() { return pitGame; }, get rc() { return rc; }, get away() { return away; }, viewer, draw, pc, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, G, me, keys, step, get mode() { return mode; }, get drive() { return drive; }, get focus() { return focus; }, get chase() { return chase; }, get acts() { return acts; }, run, spawn, enter, tool, startDrive, cam, scene, V, W: () => W, get spots() { return spots; }, get tow() { return tow; }, get sel() { return sel; }, get folks() { return folks; }, sleep, writeSave, newSpots, freeDrive, night: () => night, get H() { return H; }, get lampGuy() { return lampGuy; }, get mine() { return mine; }, get mark() { return mark; }, get hiding() { return hiding; }, set hiding(v) { hiding = v; }, newNight, bookIn, caught, morning, dress, settleMod, get shop() { return shop; }, get duel() { return duel; }, workers, applyShop, addWorker, crewCtx, virtue, trouble, confront, settle, swapPart, expand };
