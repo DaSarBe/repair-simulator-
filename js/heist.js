@@ -1,4 +1,5 @@
 // 夜間潛行：路邊停車、車主作息、員警巡邏、視線、噪音、追逐、躲藏。音效由 game.js 依 tick() 回傳的事件處理
+import { policeBike, makeSeat } from './police.js';
 import * as THREE from 'three';
 import { Batch, std, canvasTex, clamp, TAU, FONT, pick } from './util.js';
 import { RX, RZ, RW, NODES, LINKS, DEST, lane } from './world.js';
@@ -262,8 +263,13 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     const col = fg.attributes.color; for (let i = 0; i <= RAYS; i++) col.setXYZW(i, 1, 1, 1, i ? .12 : .75);
     fg.setIndex([...Array(RAYS - 1).keys()].flatMap(i => [0, i + 2, i + 1]));
     const fan = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xffe9a0, vertexColors: true, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); fan.frustumCulled = false; fan.renderOrder = 3; root.add(fan);
-    const c = { g, man, who, legs, bike, lamps, bang, fan, x: 0, z: 0, yaw: 0, look: 0, a: 0, b: 1, mode: 'patrol', leg: 0, path: [], rt: 0, t: 0, walk: 0, seed: cops.length * 2.1, stuck: 0, px: 0, pz: 0, wait: 0, sees: false, riding: true, ph: cops.length };
+    const c = { g, man, turn, who, legs, bike, lamps, bang, fan, x: 0, z: 0, yaw: 0, look: 0, a: 0, b: 1, mode: 'patrol', leg: 0, path: [], rt: 0, t: 0, walk: 0, seed: cops.length * 2.1, stuck: 0, px: 0, pz: 0, wait: 0, sees: false, riding: true, ph: cops.length };
     cops.push(c); return c;
+  }
+  // 巡邏機車換成新模型（進站的模型在背景載，載到才換；載不到就留著方塊車）
+  function dressBike(c) {
+    const B = policeBike(); if (!B) return; c.B = B; for (const o of [...c.bike.children]) o.removeFromParent(); for (const l of c.lamps) l.material.dispose();
+    c.bike.add(B.g); c.lamps = B.lamps; B.park(!c.riding);
   }
   const visibleToPlayer = (x, z) => { const d = hyp(x - last.x, z - last.z); return d < 18 || (d < 65 && clear(last.x, last.z, x, z, 0, false)); };
   function spawn(c) {
@@ -428,8 +434,11 @@ export function makeHeist({ scene, W, CARS: cars = CARS, PEOPLE, buildCar, makeP
     // 剛下車：車子往旁邊停，人才不會卡在車裡
     if (c.rode && !c.riding) { c.bike.position.x += Math.cos(c.yaw) * .75; c.bike.position.z -= Math.sin(c.yaw) * .75; }
     c.rode = c.riding;
-    c.man.position.set(0, c.riding ? .06 : Math.abs(sw) * .06, c.riding ? .2 : 0);
-    if (c.who.model) {
+    if (!c.B) dressBike(c);
+    const seated = c.riding && c.B && c.who.model; if (c.B) { if (c.riding && moved < 2) c.B.roll(moved); if (c.parked !== !c.riding) c.B.park(c.parked = !c.riding); }
+    if (c.B && c.who.model) { c.seat ??= makeSeat(c.who.model, c.turn); if (seated) { c.g.position.y = 0; c.man.position.set(0, 0, 0); c.g.updateMatrixWorld(true); } c.seat(seated); }
+    if (!seated) c.man.position.set(0, c.riding ? .06 : Math.abs(sw) * .06, c.riding ? .2 : 0);
+    if (c.who.model && !seated) {
       c.man.position.y = c.riding ? .03 : .05; c.who.tick(T, moving && !c.riding, false);
       if (c.riding) c.who.strike({ lean: .12, thigh: -1.22, shin: -.12, spread: .2, drop: .03, arms: [[-.95, -.12, .25], [-.95, .12, .25]] });
       else if (c.mode !== 'chase') c.who.strike({ arms: [[-.75, 0, .55], null] });

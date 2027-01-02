@@ -14,9 +14,10 @@ const NOSE_Y = .36;                 // 前保險桿中心高度
 
 export function buildTowTruck() {
   const car = buildCar({ id: 'tow', name: '什麼都拖', body: 'truck', L: 4.9, W: 1.8, color: 0xf2b01e, plate: 'TOW-1688', cage: false });
+  const plain = []; // 方塊版的零件；新模型載到就拿掉
   const { body, root, L, W } = car, zr = L / 2, hw = W / 2;
   const red = std(0xc4261d, .45, .2), steel = MAT.steel, black = MAT.black;
-  const add = (g, m, x, y, z, p = body) => mesh(g, m, x, y, z, p);
+  const add = (g, m, x, y, z, p = body) => { const o = mesh(g, m, x, y, z, p); plain.push(o); return o; };
 
   // ── 吊臂 ──
   const top = V(0, 1.68, .32);
@@ -42,15 +43,28 @@ export function buildTowTruck() {
   barOut.visible = barIn.visible = false;
 
   const hitch = V(0, HOOK_Y, zr + HOOK_BACK);
-  let k = 0, held = null;
+  let k = 0, held = null, rig = null;
+  // 新模型的吊臂：基座插銷 → 外管（跟著仰角轉）、內管（伸縮）、油壓桿
+  const PIN = V(0, 1.30, .42), RAM = V(0, .885, .80), Z = V(0, 0, 1), dir = V(0, 0, 0), q = V(0, 0, 0);
+  const drawRig = () => {
+    const tip = V(0, lerp(1.98, 2.1, k), lerp(1.85, hitch.z, k)); dir.copy(tip).sub(PIN).normalize();
+    for (const [o, at] of [[rig.boom1, PIN], [rig.boom2, tip]]) { o.position.copy(at); o.quaternion.setFromUnitVectors(Z, dir); }
+    const m = PIN.clone().addScaledVector(dir, .62); q.set(0, -.13, 0).applyQuaternion(rig.boom1.quaternion); m.add(q); dir.copy(m).sub(RAM).normalize();
+    rig.ram1.position.copy(RAM); rig.ram2.position.copy(m); for (const o of [rig.ram1, rig.ram2]) o.quaternion.setFromUnitVectors(Z, dir);
+    const out = tip.clone().add(V(0, 0, .115)); span(cable0, V(0, 1.085, .50), tip.clone().add(V(0, .07, -.12)));
+    const at = held || V(0, lerp(1.45, HOOK_Y, k), lerp(1.965, hitch.z, k)); hook.position.copy(at); body.updateMatrix();
+    span(cable, out.applyMatrix4(body.matrix), at.clone().add(V(0, .2, 0)));
+  };
   const draw = () => {
+    if (rig) drawRig(); else {
     const tip = V(0, lerp(1.9, 2.05, k), lerp(1.85, hitch.z, k)), elbow = V(0, lerp(1.98, 2.08, k), lerp(1.4, 1.75, k));
     span(arm1, top, elbow); span(arm2, elbow, tip); span(strut, V(0, .8, .75), top.clone().lerp(elbow, .55));
     knuckle.position.copy(elbow); pulley.position.copy(tip); span(cable0, V(0, 1.15, top.z + .2), tip.clone().add(V(0, .09, 0)));
     const at = held || V(0, lerp(1.3, HOOK_Y, k), lerp(1.85, hitch.z, k));
     hook.position.copy(at);
     body.updateMatrix();
-    span(cable, tip.clone().add(V(0, -.05, .06)).applyMatrix4(body.matrix), at.clone().add(V(0, .2, 0)));
+    span(cable, tip.clone().add(V(0, -.05, .06)).applyMatrix4(body.matrix), at.clone().add(V(0, .2, 0))); }
+    const at = hook.position;
     barOut.visible = barIn.visible = !!held;
     if (held) { const a = V(0, HOOK_Y - .03, zr - .04), b = at.clone().add(V(0, -.03, 0)), m = a.clone().lerp(b, .6); span(barOut, a, m); span(barIn, a.clone().lerp(b, .35), b); }
   };
@@ -60,14 +74,14 @@ export function buildTowTruck() {
   draw();
 
   // ── 車頂旋轉警示燈 ──
-  const roofY = 1.7, lz = -.72;
-  add(rbox(.82, .05, .24, .015), black, 0, roofY + .03, lz);
+  const roofY = 1.7, lz = -.72, bar = new THREE.Group(); body.add(bar);
+  mesh(rbox(1.02, .045, .2, .015), black, 0, roofY + .045, lz, bar); mesh(rbox(.2, .085, .17, .02), steel, 0, roofY + .1, lz, bar); for (const s of [-1, 1]) mesh(rbox(.05, .05, .1, .01), black, s * .4, roofY + .005, lz, bar);
   const lamps = [-1, 1].map(s => {
     const dome = new THREE.MeshStandardMaterial({ color: 0xd97a12, emissive: 0xff8a00, emissiveIntensity: .1, transparent: true, opacity: .8, roughness: .2 });
     const core = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffc040, emissiveIntensity: .1 });
-    add(new THREE.CylinderGeometry(.085, .1, .13, 16), dome, s * .27, roofY + .12, lz).castShadow = false;
-    const rot = new THREE.Group(); rot.position.set(s * .27, roofY + .12, lz); body.add(rot);
-    add(new THREE.BoxGeometry(.19, .06, .035), core, 0, 0, 0, rot);
+    const cap = new THREE.CapsuleGeometry(.5, 1.25, 6, 18); cap.rotateZ(Math.PI / 2); cap.scale(.17, .125, .17); const shade = mesh(cap, dome, s * .3, roofY + .115, lz, bar); shade.castShadow = false;
+    const rot = new THREE.Group(); rot.position.set(s * .3, roofY + .115, lz); body.add(rot);
+    mesh(new THREE.BoxGeometry(.12, .06, .03), core, 0, 0, 0, rot);
     return { dome, core, rot };
   });
   car.beacon = (on, t = 0) => lamps.forEach((l, i) => {
@@ -79,8 +93,8 @@ export function buildTowTruck() {
   // ── 車門貼字 ──
   const sign = new THREE.MeshStandardMaterial({ roughness: .5, map: canvasTex(512, 168, (g, w, h) => {
     g.fillStyle = '#1552b0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(9, 9, w - 18, h - 18);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, '什麼都修車行', w / 2, h / 2 - 16, w - 50, 92);
-    fitText(g, '拖吊救援 24H', w / 2, h - 40, w - 80, 42);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, '什麼都修車行', w / 2, h * .38, w - 50, 84);
+    fitText(g, '拖吊救援 24H', w / 2, h * .79, w - 80, 34);
   }) });
   for (const s of [-1, 1]) add(new THREE.PlaneGeometry(.98, .32), sign, s * (hw + .014), .68, -.74).rotation.y = s * Math.PI / 2;
 
@@ -96,6 +110,16 @@ export function buildTowTruck() {
     for (let x = -h; x < w; x += 64) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.lineTo(x + h + 32, 0); g.lineTo(x + 32, h); g.fill(); }
   }) });
   add(new THREE.PlaneGeometry(W - .08, .16), hz, 0, .38, zr + .064);
+  // 新模型載到：拿掉方塊版的吊臂、工具箱、貼條，換上模型裡的
+  car.useRig = (part, door) => {
+    for (const o of plain.splice(0)) if (o !== cable && o !== cable0 && o !== barOut && o !== barIn) { o.removeFromParent(); o.geometry.dispose(); }
+    rig = {}; for (const n of ['boom1', 'boom2', 'ram1', 'ram2']) body.add(rig[n] = part(n)); hook.add(part('hook')); pulley.visible = false;
+    for (const g of door || []) if (g) { const m = new THREE.Mesh(g, sign); m.receiveShadow = true; body.add(m); }
+    const word = new THREE.MeshStandardMaterial({ roughness: .5, transparent: true, map: canvasTex(768, 128, (g, w, h) => { g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, '有拖有保佑', w / 2, h * .54, w - 30, 104); }) });
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.66, .11), word); m.position.set(s * .0885, 0, .66); m.rotation.y = s * Math.PI / 2; rig.boom1.add(m); }
+    draw();
+  };
+  if (car.rigLate) car.rigLate();
   return car;
 }
 

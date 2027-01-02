@@ -283,7 +283,7 @@ function blockRider() {
 }
 
 // 戴安全帽（帽子和頭髮藏起來）
-function addHelmet(M, color) {
+export function addHelmet(M, color) {
   const hats = []; M.root.traverse(o => { if (o.isMesh && /^(cap|hair|perm|vz$|li$)/.test(o.material.name) && o.visible) hats.push(o); });
   const h = new THREE.Group(), shell = new THREE.Mesh(new THREE.SphereGeometry(.162, 20, 14, 0, Math.PI * 2, 0, 1.75), std(color, .3)), rim = new THREE.Mesh(new THREE.TorusGeometry(.155, .012, 8, 24), std(0x22252a, .6));
   rim.rotation.x = Math.PI / 2; rim.position.y = -.028; h.add(shell, rim); h.position.set(0, .095, .005); h.rotation.x = -.18; M.bones.head.add(h); for (const o of hats) o.visible = false;
@@ -371,6 +371,10 @@ export function tickRiders(cam, max = 9) { // max：同時最多幾台用有骨�
   }
   return [...traffic.values()].filter(r => r.near).length;
 }
+
+// 給 police.js：某一台的模型資料；騎乘姿勢（model 是車身座標的群組）
+export const bikeKit = id => T[id] && { ...T[id], uber: UBER, noStand, plate: text => plateMat(T[id], text), flat: () => flatMat ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
+export const poseRider = (model, r, id) => { model.updateWorldMatrix(true, true); ridePose(model, r, T[id]); };
 
 // ===== 省繪圖次數：沒在修、沒在摔的時候，把不會互相移動的網格照材質併起來 =====
 // 原本的網格只是換到第 1 層（鏡頭和影子都不畫），可見與否照舊判斷；有東西變了（看得到什麼、位置）就重併
