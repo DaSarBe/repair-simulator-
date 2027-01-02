@@ -1,12 +1,12 @@
 // 文字與數值都在這裡，想改台詞、車名、價錢改這個檔就好
-import { SCOOTER, BIKE_KINDS } from './bikedata.js';
+import { SCOOTER, SPORT, EV, BIKE_KINDS } from './bikedata.js';
 export const CARS = [
   { id: 'sedan', name: '瘋甜 阿踢濕', body: 'sedan', L: 4.45, W: 1.76, color: 0xd8dde0, plate: 'ATS-5168' },
   { id: 'hatch', name: '日慘 麻吃', body: 'hatch', L: 3.75, W: 1.68, color: 0xef6a4c, plate: 'MCH-0857' },
   { id: 'truck', name: '終華 零利', body: 'truck', L: 4.5, W: 1.7, color: 0x2f6fc4, plate: 'BUY-0000' },
   { id: 'suv', name: '笨甜 西阿喂', body: 'suv', L: 4.4, W: 1.82, color: 0x2f8f6b, plate: 'CRV-8787' },
   { id: 'lux', name: '冰室 S三百塊', body: 'lux', L: 4.8, W: 1.86, color: 0x17191d, plate: 'BIG-8888' },
-  SCOOTER,
+  SCOOTER, SPORT, EV,
 ];
 // 只有汽車：偷車、預約改車、稀有車、拖吊、自用車、賽車這些系統都用這個（機車還沒準備好進去）
 export const AUTOS = CARS.filter(c => !c.bike);
@@ -57,6 +57,8 @@ export const PEOPLE = [
   { name: '夜市大哥', shirt: 0x2b2b30, pants: 0x3a4a5a, hair: 0x111111, fat: 1, home: 'betel', bye: '晚上要出攤，沒車我只能用扛的。' },
   { name: '鳳梨妹', shirt: 0xf2d13a, pants: 0x3f7a3a, hair: 0x2a1712, long: 1, home: 'farm', bye: '後座的鳳梨不要偷吃，我有數。' },
   { name: '退休船長', shirt: 0xf4f4f0, pants: 0x1c2a4a, hat: 0xf4f4f0, hair: 0xcfcfcf, home: 'mansion', bye: '車跟船一樣，不要讓它進水。' },
+  // 第 13 位一定接在最後面。25 歲外送員，固定騎「進站」；rush：耐心只有別人一半，修得快小費多
+  { name: '阿迅', shirt: 0xf26a1b, pants: 0x23262c, hair: 0x1b1512, home: 'breakfast', rush: true, bye: '修好趕快騎來，我邊等邊看別人搶我的單。' },
 ];
 export const PLACES = {
   farm: '旺來農場', temple: '福氣宮廟口', mansion: '陳董豪宅', breakfast: '早安吃飽早餐店', betel: '菁仔讚檳榔攤', fish: '石斑哥魚塭',

@@ -185,8 +185,9 @@ const QWORK = {
   chat: '我跟你講，隔壁早餐店的貓昨天……', cat: '剛剛那是貓叫嗎？不要嚇我。', pocket: '奇怪，少一顆。（口袋噹啷）', phone: '再看一支就修，真的。', strong: '我只是輕輕轉，它自己斷的。', luck: '等一下，吉時還有三分鐘。',
   nap: '中午快到了沒？枕頭在呼喚我。', sing: '螺～絲～啊～你別走～', clean: '這裡有灰塵，我受不了。', lost: '這台要開去哪？東邊是哪邊？', racer: '修快一點，我想出去兜風。', slow: '急什麼，螺絲也需要感情。',
 };
-export function lines(member, kind, rnd = Math.random) {
-  const list = (member?.mood ?? 1) < .4 && ['greet', 'start', 'work', 'done'].includes(kind) ? LINES.sour : LINES[kind];
+export function lines(member, kind, rnd = Math.random, electric = false) {
+  let list = (member?.mood ?? 1) < .4 && ['greet', 'start', 'work', 'done'].includes(kind) ? LINES.sour : LINES[kind];
+  if (electric && list) list = list.filter(t => !/引擎|機油|火星塞|排氣/.test(t)); /* 電動車 */
   if (!list) return '';
   const own = kind === 'work' && QWORK[member?.quirk?.id];
   return at(own ? [...list, own, own] : list, rnd).replace('{fee}', hushFee(member?.wage ? member : { wage: 600 }));

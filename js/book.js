@@ -1,5 +1,6 @@
 // 第三版：晚上改車預約、改裝品行情、路燈哥的情報。純邏輯，不碰 DOM 和 three
 import { CARS, PEOPLE, MODS, modOf } from './data.js';
+import { BIKE_ONLY } from './bikedata.js';
 
 const pick = (a, rnd) => a[Math.min(a.length - 1, Math.floor(rnd() * a.length))];
 const draw = (a, rnd) => a.splice(Math.min(a.length - 1, Math.floor(rnd() * a.length)), 1)[0]; // 抽掉不放回
@@ -28,7 +29,7 @@ const BRING = [
 ];
 
 export function rollBookings(day, { rnd = Math.random, people = PEOPLE, cars = CARS } = {}) {
-  const names = people.map(p => p.name ?? p), ids = cars.map(c => c.id ?? c);
+  const names = people.map(p => p.name ?? p).filter(n => !BIKE_ONLY.includes(n)), /* 只騎車的不會約改汽車 */ ids = cars.map(c => c.id ?? c);
   const want = Math.min(names.length, day <= 1 ? 1 : rnd() < .25 ? 3 : 2);
   const asks = [...ASK], brings = [...BRING]; // 同一天的留言不重複
   const hours = [19, 20, 21, 22], out = [];

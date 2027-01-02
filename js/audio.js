@@ -66,6 +66,8 @@ function noise(d, v = .2, freq = 1500, q = 1, at = 0, to = fx) {
 }
 export const sfx = {
   click: () => tone(700, .04, 'square', .06),
+  boot: () => { tone(1568, .55, 'square', .05); tone(784, .55, 'sine', .08); }, // 電動車開機的「嗶——」
+  plug: () => { noise(.03, .2, 2400, 3); tone(520, .07, 'square', .06); tone(392, .5, 'sine', .07, 784, .2); }, // 插上充電線
   ratchet: () => { noise(.03, .25, 3200, 3); tone(1800, .02, 'square', .04); },
   pitch: g => tone(240 * 2 ** (g * 1.6), .07, 'triangle', .12),
   gun: () => { noise(.05, .22, 900, 2); tone(140, .05, 'sawtooth', .12); },
@@ -167,8 +169,28 @@ function popLoop(miss) { // 一段 8 下爆發聲的迴圈；miss：火星塞壞
     return b;
   })();
 }
-// flags：{ plug 火星塞（漏拍）、slip 皮帶或普利珠（轉速高車不快）、oil 沒機油（金屬摩擦）}
+// flags：{ plug 火星塞（漏拍）、slip 皮帶或普利珠（轉速高車不快）、oil 沒機油（金屬摩擦）、sport 進站（低沉有力）、
+//          electric 電動車（改用馬達聲）、jerk 控制器壞（頓挫）、cut 接點壞（斷續）}
+// 電動車：安靜、隨速度升高的「嗡」，沒有爆發聲
+function motorVoice(flags) {
+  const out = ac.createGain(), cut = ac.createGain(); out.gain.value = .0001; cut.connect(out).connect(fx); const all = [], made = o => (all.push(o), o);
+  const part = (type, k, v) => { const g = ac.createGain(), o = made(osc(type, g)); g.gain.value = v; g.connect(cut); o.frequency.value = 110 * k; return [o.frequency, k]; };
+  const tones = [part('sine', 1, 1), part('triangle', 2.01, .22), part('sine', 6.02, .07)];
+  let next = 0;
+  return { out, all, flags,
+    set(rpm, load, t, level = 1) {
+      const f = 110 + rpm * 430 + load * 40;
+      for (const [q, k] of tones) q.setTargetAtTime(f * k, t, .09);
+      out.gain.setTargetAtTime(level ? BIKE_VOL * .6 * (.12 + Math.min(1, rpm * 1.8) * .3 + load * .08) * level : .0001, t, .1);
+      if (rpm > .06 && t >= next) {
+        if (flags.jerk) { next = t + .28 + Math.random() * .12; cut.gain.setValueAtTime(.05, t); cut.gain.setValueAtTime(1, t + .13); }
+        else if (flags.cut) { next = t + .8 + Math.random() * 1.2; cut.gain.setValueAtTime(0, t); cut.gain.setValueAtTime(1, t + .25 + Math.random() * .35); }
+      }
+    } };
+}
 function bikeVoice(flags) {
+  if (flags.electric) return motorVoice(flags);
+  const deep = flags.sport ? .8 : 1, loud = flags.sport ? 1.3 : 1; /* 進站：比老速克達低沉有力一點。老速克達兩個都是 1，聲音不變 */
   const out = ac.createGain(), cut = ac.createGain(); out.gain.value = .0001; cut.connect(out).connect(fx); const all = [], made = o => (all.push(o), o);
   if (!nb) noise(.01, .001);
   const pop = made(ac.createBufferSource()), pg = ac.createGain(); pop.buffer = popLoop(!!flags.plug); pop.loop = true; pop.connect(pg).connect(cut); pop.start();
@@ -180,12 +202,12 @@ function bikeVoice(flags) {
   return { out, all, flags,
     // rpm 0（怠速）～1（催到底）；load 油門；t 幾點做到；level 音量倍數
     set(rpm, load, t, level = 1) {
-      const fire = FIRE + rpm * 47, on = Math.min(1, rpm * 2.2);
+      const fire = (FIRE + rpm * 47) * deep, on = Math.min(1, rpm * 2.2);
       pop.playbackRate.setTargetAtTime(Math.min(2.6, fire / FIRE), t, .06); pg.gain.setTargetAtTime(1 - on * .72, t, .06);
       a.frequency.setTargetAtTime(fire * 3, t, .06); b.frequency.setTargetAtTime(fire * 2.01, t, .06); lfo.frequency.setTargetAtTime(fire, t, .06);
-      f.frequency.setTargetAtTime(420 + rpm * 1100 + load * 300, t, .08); tg.gain.setTargetAtTime(on * (.34 + load * .16), t, .06);
+      f.frequency.setTargetAtTime((420 + rpm * 1100 + load * 300) * deep, t, .08); tg.gain.setTargetAtTime(on * (.34 + load * .16), t, .06);
       if (metal) { metal.g.gain.setTargetAtTime(.55 + rpm * .35, t, .08); metal.l.frequency.setTargetAtTime(fire, t, .06); }
-      out.gain.setTargetAtTime(level ? BIKE_VOL * (.85 + load * .15) * level : .0001, t, .08);
+      out.gain.setTargetAtTime(level ? BIKE_VOL * loud * (.85 + load * .15) * level : .0001, t, .08);
       if (flags.plug && rpm > .12 && t >= missAt) { missAt = t + .16 + Math.random() * .32; cut.gain.setValueAtTime(.08, t); cut.gain.setValueAtTime(1, t + .05 + Math.random() * .06); }
     } };
 }
@@ -193,7 +215,7 @@ const BIKE_VOL = .15;
 // 客人騎車進出、試發動時的短短一段。kind：'in' 進來（催一下再回怠速）、'out' 騎走（越催越遠）、'test' 發動試聽
 let blip = null;
 export function bikeBlip(flags = {}, kind = 'test', vol = 1) {
-  if (!ac || !(vol > 0)) return; blip?.(); const v = bikeVoice(flags), t = ac.currentTime, dur = kind === 'test' ? 2.4 : 2.9;
+  if (!ac || !(vol > 0)) return; blip?.(); if (flags.electric && kind === 'test') sfx.boot(); const v = bikeVoice(flags), t = ac.currentTime, dur = kind === 'test' ? 2.4 : 2.9;
   const plan = kind === 'in' ? [[0, .45, .6], [1.1, .3, .2], [2, 0, 0]] : kind === 'out' ? [[0, 0, 0], [.35, .55, 1], [1.5, .75, .8]] : [[0, 0, 0], [.8, .8, 1], [1.5, 0, 0]];
   plan.forEach(([at, rpm, load], i) => { const end = plan[i + 1]?.[0] ?? dur - .35; for (let s = at; s < end; s += .1) v.set(rpm, load, t + s, vol); });
   v.out.gain.setTargetAtTime(.0001, t + dur - .35, .09); v.all.forEach(o => o.stop(t + dur + .2));

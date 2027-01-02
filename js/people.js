@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp } from './util.js';
 
-const WHO = { 老闆: 'boss', 阿土伯: 'atu', 金花姨: 'jinhua', 陳董: 'chen', 小胖: 'pang', 阿香: 'xiang', 石斑哥: 'shiban', 補習班老師: 'teacher', 里長嬸: 'lizhang', 衝浪教練: 'surf', 夜市大哥: 'yeshi', 鳳梨妹: 'fengli', 退休船長: 'captain', 員警: 'cop', 路燈哥: 'lamp' };
+const WHO = { 老闆: 'boss', 阿土伯: 'atu', 金花姨: 'jinhua', 陳董: 'chen', 小胖: 'pang', 阿香: 'xiang', 石斑哥: 'shiban', 補習班老師: 'teacher', 里長嬸: 'lizhang', 衝浪教練: 'surf', 夜市大哥: 'yeshi', 鳳梨妹: 'fengli', 退休船長: 'captain', 員警: 'cop', 路燈哥: 'lamp', 阿迅: 'courier' };
 const STRIDE = 1.26, WAIT = 3; // 走路動畫原速（公尺／秒）；等模型最多幾秒，過了先露出方塊人
 const loader = new GLTFLoader();
 loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'plain-textures' }; }); // 貼圖改用 <img> 載入，有些網站不准 fetch(blob:)
@@ -113,6 +113,7 @@ export function wear(man, name, opt = {}) {
     if (name in HAIRS) dress(root, name, opt.look || {}, opt.seed || 0);
     if (opt.dirt) root.traverse(o => { if (o.isMesh && GRIME[o.material.name]) { o.material = o.material.clone(); grime(o.material, uni); } });
     if (opt.glow) root.traverse(o => { if (!o.isMesh || !o.material.map) return; const m = o.material = o.material.clone(); m.emissive.setHex(opt.glow); m.emissiveMap = m.map; }); // 晚上才看得清楚
+    if (name === '阿迅') root.traverse(o => { if (o.isMesh && /^cap/.test(o.material.name)) o.visible = false; }); // 走路時不戴安全帽
     for (const a of src.animations) acts[a.name] = mix.clipAction(a);
     clearTimeout(timer); showBlocks(false); g.add(root); track(WHO[name] || name, g, root); M = { root, mix, acts, faces, bones, cur: null }; play(opt.puppet ? 'Mad' : 'Idle', 0); mix.update(opt.puppet ? 0 : phase);
     const free = () => skels.forEach(s => s.dispose()); g.addEventListener('removed', free); man.model = M; return M;
