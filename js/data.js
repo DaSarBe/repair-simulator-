@@ -1,11 +1,15 @@
 // 文字與數值都在這裡，想改台詞、車名、價錢改這個檔就好
+import { SCOOTER, BIKE_KINDS } from './bikedata.js';
 export const CARS = [
   { id: 'sedan', name: '瘋甜 阿踢濕', body: 'sedan', L: 4.45, W: 1.76, color: 0xd8dde0, plate: 'ATS-5168' },
   { id: 'hatch', name: '日慘 麻吃', body: 'hatch', L: 3.75, W: 1.68, color: 0xef6a4c, plate: 'MCH-0857' },
   { id: 'truck', name: '終華 零利', body: 'truck', L: 4.5, W: 1.7, color: 0x2f6fc4, plate: 'BUY-0000' },
   { id: 'suv', name: '笨甜 西阿喂', body: 'suv', L: 4.4, W: 1.82, color: 0x2f8f6b, plate: 'CRV-8787' },
   { id: 'lux', name: '冰室 S三百塊', body: 'lux', L: 4.8, W: 1.86, color: 0x17191d, plate: 'BIG-8888' },
+  SCOOTER,
 ];
+// 只有汽車：偷車、預約改車、稀有車、拖吊、自用車、賽車這些系統都用這個（機車還沒準備好進去）
+export const AUTOS = CARS.filter(c => !c.bike);
 
 // kind：part 對應車上的零件
 export const KINDS = {
@@ -37,6 +41,7 @@ export const KINDS = {
     test: '踩油門只聽到「呼……呼……」，像在爬樓梯。', clue: '引擎喘不過氣',
     say: ['油門踩到底，被一台電動代步車超過去。', '它最近很喘，我叫它少抽一點。'],
     fail: '還是很喘，連腳踏車都在後面按鈴。' },
+  ...BIKE_KINDS, /* 一定接在後面：行情用順序算亂數，舊零件的行情才不會變 */
 };
 
 export const PEOPLE = [

@@ -16,7 +16,7 @@ export function makeToast() {
   };
   const arm = () => { clearTimeout(timer); const full = cur.s * 1000, min = Math.min(full, 900 + cur.t.length * 70), left = (q.length ? min : full) - (performance.now() - since); timer = setTimeout(show, Math.max(60, left)); };
   return { push(t, s = 2.4) { if (cur && cur.t === t) { cur.s = Math.max(cur.s, (performance.now() - since) / 1000 + s); return arm(); } if (q.some(x => x.t === t)) return; if (document.body.classList.contains('gp')) q.length = 0; // 比賽中只留最新的一則，免得講的是上一圈的事
-    q.push({ t, s }); if (q.length > 5) q.shift(); cur ? arm() : show(); }, clear() { q.length = 0; }, get waiting() { return q.length; }, get up() { return !!cur; }, place, get text() { return cur ? cur.t : ''; } };
+    q.push({ t, s }); if (q.length > 5) q.shift(); cur ? arm() : show(); }, now(t, s = 2.4) { q.length = 0; q.push({ t, s }); clearTimeout(timer); show(); }, /* 摔車字幕：不排隊，馬上換 */ clear() { q.length = 0; }, get waiting() { return q.length; }, get up() { return !!cur; }, place, get text() { return cur ? cur.t : ''; } };
 }
 
 // ===== 訊息通知：滑出一小條，一次一則，點了就開手機那一頁 =====

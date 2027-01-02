@@ -110,6 +110,7 @@ export function makeViews(getCtx, redraw) {
   let chat = null, chatNew = false; // 路燈哥的對話
   let firing = null, fireAt = 0;    // 開除、賣車要按兩次
   const tierOf = {};                // 每種零件目前看哪一級
+  let veh = 'car';                  // 叫料分兩組：汽車、機車
   const btn = (f, text, onclick, extra = {}) => el('button', { type: 'button', 'data-f': f, text, onclick, ...extra });
   const render = () => redraw();
 
@@ -587,7 +588,8 @@ export function makeViews(getCtx, redraw) {
       el('div', { class: 'pc-boss' },
         el('div', { class: 'pc-who' }, el('b', { text: '料件王' }), el('span', { text: '心情' + MOODS[ctx.market.mood].name })),
         el('p', { class: 'pc-bubble', 'aria-live': 'polite', text: line })),
-      el('div', { class: 'pc-grid' }, ...Object.keys(KINDS).map(k =>
+      el('div', { class: 'seg pc-veh', role: 'group', 'aria-label': '汽車或機車零件' }, ...[['car', '汽車零件'], ['bike', '機車零件']].map(([v, t]) => btn('veh-' + v, t, () => { ctx.sfx.click(); veh = v; open = null; render(); }, { 'aria-selected': String(veh === v) }))),
+      el('div', { class: 'pc-grid' }, ...Object.keys(KINDS).filter(k => !!KINDS[k].bike === (veh === 'bike')).map(k =>
         el('section', { class: 'pc-card' }, el('header', {}, el('h3', { text: KINDS[k].name }), trend(k)),
           el('div', { class: 'seg', role: 'group', 'aria-label': KINDS[k].name + '等級' }, ...Object.keys(TIERS).map(t => btn(`tier-${k}-${t}`, TIERS[t].name + (ctx.inv[k][t] ? `（${ctx.inv[k][t]}）` : ''), () => { ctx.sfx.click(); tierOf[k] = t; open = null; render(); }, { 'aria-selected': String((tierOf[k] || 'std') === t) }))),
           tierRow(k, tierOf[k] || 'std')))),

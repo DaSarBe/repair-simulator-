@@ -40,13 +40,29 @@ export function makeView({ cam }) {
   let i = 0, yaw = null, dist = 0, rear = 0, man = null, who = null; try { i = clamp(+localStorage.getItem(KEY) || 0, 0, 3); } catch {}
   const v = new THREE.Vector3(), q = new THREE.Vector3();
   const seat = (car, helmet) => { if (who === car) return; if (man) man.remove(); who = car; man = null; if (!car) return; const b = makeDriver(helmet); b.position.copy(car.eye); b.position.z += .22; man = seatPerson(car.body, b, b.position, { name: '老闆', helmet: helmet ? 0xffd83a : 0 }); };
-  return {
-    names: VIEWS, get i() { return i; }, get name() { return VIEWS[i]; }, back: false,
+  // 機車：老闆本人就坐在車上（bike.js），不用另外放人。第一人稱看得到手、把手和儀表
+  function ride(dt, o, c, p, jit) {
+    seat(null); const first = i === 0 && !c.falling && !this_.back, sp = Math.abs(o.v || 0); rear = lerp(rear, this_.back ? 1 : 0, 1 - Math.exp(-dt * 16)); c.root.updateMatrixWorld(); c.firstPerson(first);
+    let fov;
+    if (i < 2 && !c.falling && rear < .5) {
+      cam.position.set(0, i ? 1.34 : 1.52, i ? -.18 : -.02); c.body.localToWorld(cam.position); cam.position.y += jit();
+      cam.rotation.set((i ? -.46 : -.5) + (o.lookP || 0) + jit() * .3, o.yaw + (o.look || 0), c.body.rotation.z * .45, 'YXZ'); fov = i ? 74 : 72;
+    } else {
+      const [d0, h, f] = i === 3 ? [4.6, 2.4, 66] : [2.5, 1.75, 66], goal = o.yaw; if (yaw == null) { yaw = goal; dist = d0; } yaw += wrap(goal - yaw) * (1 - Math.exp(-dt * (sp > 1 ? 5.5 : 3)));
+      const a = yaw + (o.look || 0) + Math.PI * rear, want = d0 + clamp(sp * .04, 0, .8), sx = Math.sin(a), sz = Math.cos(a), t = sight(p.x, p.z, p.x + sx * want, p.z + sz * want, o.boxes, o.walls), aim = Math.max(1.1, want * t - .2);
+      dist = aim < dist ? aim : lerp(dist, aim, 1 - Math.exp(-dt * 3)); cam.position.set(p.x + sx * dist, h + jit() + (1 - clamp(dist / want, .3, 1)), p.z + sz * dist); v.set(p.x - sx * 1.2, .8 + (o.lookP || 0) * 3, p.z - sz * 1.2); cam.lookAt(v); fov = f + clamp(sp * .3, 0, 7);
+    }
+    if (innerHeight > innerWidth) fov += 5; if (Math.abs(cam.fov - fov) > .05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-dt * 6)); cam.updateProjectionMatrix(); }
+  }
+  let this_ = null;
+  return this_ = {
+    bike: false,
+    names: VIEWS, get i() { return i; }, get name() { return this.bike ? ['第一人稱', '龍頭', '車後近', '車後遠'][i] : VIEWS[i]; }, back: false,
     set(n) { i = ((n % 4) + 4) % 4; yaw = null; try { localStorage.setItem(KEY, i); } catch {} return VIEWS[i]; }, next() { return this.set(i + 1); },
-    reset() { yaw = null; this.back = false; seat(null); },
+    reset() { yaw = null; this.back = false; this.bike = false; seat(null); },
     // o：{ car, yaw, steer, v, look, lookP, shake, boxes, walls, tail（後面拖著東西時多退幾公尺）, helmet, slip }
     tick(dt, o) {
-      const c = o.car, p = c.root.position, sh = o.shake || 0, jit = () => (Math.random() - .5) * sh; seat(c, o.helmet); man.visible = i > 0; if (i > 0) man.tick(dt, clamp(o.steer || 0, -1, 1)); if (c.skin && c.hands) c.hands.visible = i === 0; rear = lerp(rear, this.back ? 1 : 0, 1 - Math.exp(-dt * 16)); const turn = Math.PI * rear, sp = Math.abs(o.v || 0);
+      const c = o.car, p = c.root.position, sh = o.shake || 0, jit = () => (Math.random() - .5) * sh; if (c.bike) return ride(dt, o, c, p, jit); seat(c, o.helmet); man.visible = i > 0; if (i > 0) man.tick(dt, clamp(o.steer || 0, -1, 1)); if (c.skin && c.hands) c.hands.visible = i === 0; rear = lerp(rear, this.back ? 1 : 0, 1 - Math.exp(-dt * 16)); const turn = Math.PI * rear, sp = Math.abs(o.v || 0);
       let fov = 72; c.root.updateMatrixWorld();
       if (i < 2) {
         if (i) q.set(0, Math.max(c.eye.y - .02, 1.18), c.zf + (c.eye.z - c.zf) * .42); else q.copy(c.eye);
